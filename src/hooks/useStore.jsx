@@ -92,6 +92,10 @@ const seedNotes = [
   { id: "n3", title: "Competition is for Losers — Peter Thiel", source: "", body: "Capturing Value: бизнес создаёт X долларов ценности и захватывает Y% от X.", date: "2026-06-10" },
 ];
 
+const seedUpgrades = [
+  { id: "u1", title: "Автоподтягивание просмотров из TikTok", note: "Чтобы не вбивать вручную", priority: "want", status: "Идея", date: "2026-07-18" },
+];
+
 const seedResources = [
   { id: "r1", name: "After Effects", type: "Софт", link: "", note: "" },
   { id: "r2", name: "Oversubscribed", type: "Книга", link: "", note: "Пусть креаторы сами пишут тебе первыми" },
@@ -151,6 +155,7 @@ function StoreProvider({ children }) {
   const [inspiration, setInspiration] = useState(seedInspiration);
   const [notes, setNotes] = useState(seedNotes);
   const [resources, setResources] = useState(seedResources);
+  const [upgrades, setUpgrades] = useState(seedUpgrades);
 
   const [isLoaded, setIsLoaded] = useState(false);
   const [storageStatus, setStorageStatus] = useState('cloud');
@@ -175,6 +180,7 @@ function StoreProvider({ children }) {
     inspiration: [inspiration, setInspiration],
     notes: [notes, setNotes],
     resources: [resources, setResources],
+    upgrades: [upgrades, setUpgrades],
   };
 
   const applySnapshot = (snapshot) => {
@@ -221,7 +227,7 @@ function StoreProvider({ children }) {
     return () => clearTimeout(saveTimer.current);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [content, weeks, audience, tgPosts, projects, ideas, reflections, trends, footage,
-      insights, retention, habits, outreach, inspiration, notes, resources, isLoaded]);
+      insights, retention, habits, outreach, inspiration, notes, resources, upgrades, isLoaded]);
 
   const reconnectStorage = async () => {
     const ok = await retryCloud();
@@ -412,6 +418,13 @@ function StoreProvider({ children }) {
   const removeResource = (id) =>
     setResources((prev) => prev.filter((r) => r.id !== id));
 
+  const addUpgrade = (item) =>
+    setUpgrades((prev) => [{ id: `u${Date.now()}`, status: "Идея", date: new Date().toISOString().slice(0, 10), ...item }, ...prev]);
+  const updateUpgrade = (id, patch) =>
+    setUpgrades((prev) => prev.map((u) => (u.id === id ? { ...u, ...patch } : u)));
+  const removeUpgrade = (id) =>
+    setUpgrades((prev) => prev.filter((u) => u.id !== id));
+
   /* ---- Связи между модулями ---- */
 
   // Вдохновение → Идея (увидел приём, хочу применить)
@@ -477,6 +490,7 @@ function StoreProvider({ children }) {
     inspiration, addInspiration, updateInspiration, removeInspiration,
     notes, addNote, updateNote, removeNote,
     resources, addResource, updateResource, removeResource,
+    upgrades, addUpgrade, updateUpgrade, removeUpgrade,
     isLoaded,
     storageStatus, reconnectStorage,
     exportData, importData,
