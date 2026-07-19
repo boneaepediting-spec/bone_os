@@ -5,17 +5,37 @@ import { StoreProvider, useStore } from "./hooks/useStore";
 /* ============================================================
    BRAND ASSETS — лого-кость как inline SVG
    ============================================================ */
-function BoneIcon({ size = 24, color = "#7F00FF" }) {
+/* Фирменная кость bone.aep — наклонённая, как в брендбуке */
+function BoneIcon({ size = 24, color = "#9146FF" }) {
   return (
     <svg width={size} height={size} viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
-      <g transform="rotate(45 32 32)">
-        <rect x="22" y="26" width="20" height="12" rx="6" fill={color} />
-        <circle cx="18" cy="24" r="9" fill={color} />
-        <circle cx="18" cy="40" r="9" fill={color} />
-        <circle cx="46" cy="24" r="9" fill={color} />
-        <circle cx="46" cy="40" r="9" fill={color} />
+      <g transform="rotate(-18 32 32)">
+        <rect x="26" y="14" width="12" height="36" rx="6" fill={color} />
+        <circle cx="25" cy="16" r="8.5" fill={color} />
+        <circle cx="39" cy="16" r="8.5" fill={color} />
+        <circle cx="25" cy="48" r="8.5" fill={color} />
+        <circle cx="39" cy="48" r="8.5" fill={color} />
       </g>
     </svg>
+  );
+}
+
+/* Полный логотип-лого: кость + "bone.aep" + фиолетовая точка */
+function BoneLogo({ height = 26, showTagline = false }) {
+  return (
+    <div className="flex items-center gap-2" style={{ lineHeight: 1 }}>
+      <BoneIcon size={height} color="#9146FF" />
+      <div className="flex flex-col" style={{ gap: "1px" }}>
+        <span style={{ fontSize: height * 0.82, fontWeight: 700, color: "#EDEDEF", letterSpacing: "-0.03em", lineHeight: 1 }}>
+          bone<span style={{ color: "#9146FF" }}>.</span>aep
+        </span>
+        {showTagline && (
+          <span style={{ fontSize: height * 0.32, fontWeight: 300, color: "#8A8A8F", letterSpacing: "0.02em", lineHeight: 1 }}>
+            makes video better
+          </span>
+        )}
+      </div>
+    </div>
   );
 }
 
@@ -222,11 +242,80 @@ function EmptyState({ icon = "◦", title, hint }) {
   );
 }
 
+/* Индикатор синхронизации — видно, пишутся ли данные в облако */
+function SyncIndicator() {
+  const { storageStatus, reconnectStorage } = useStore();
+  const [retrying, setRetrying] = useState(false);
+
+  const cfg = {
+    cloud: { color: "#5FA86E", label: "Синхронизировано", dot: true },
+    offline: { color: "#E06B6B", label: "Нет связи с базой", dot: true },
+    local: { color: "#D9A03B", label: "Только этот браузер", dot: true },
+  }[storageStatus] || { color: "#635a75", label: "…", dot: false };
+
+  const handleRetry = async () => {
+    if (storageStatus === "cloud") return;
+    setRetrying(true);
+    await reconnectStorage();
+    setRetrying(false);
+  };
+
+  return (
+    <button
+      onClick={handleRetry}
+      className="flex items-center gap-2 px-3 py-2 rounded-lg w-full"
+      style={{ background: "transparent" }}
+      title={storageStatus !== "cloud" ? "Нажми, чтобы переподключиться" : "Данные сохраняются в облако"}
+    >
+      <span
+        className="rounded-full flex-shrink-0"
+        style={{
+          width: "7px", height: "7px", background: cfg.color,
+          boxShadow: `0 0 8px ${cfg.color}`,
+          animation: retrying ? "pulse 0.8s ease-in-out infinite" : "none",
+        }}
+      />
+      <span className="text-xs" style={{ color: "#635a75" }}>
+        {retrying ? "Подключаюсь…" : cfg.label}
+      </span>
+    </button>
+  );
+}
+
+/* Кнопка связи между модулями — единый стиль для всех переходов */
+function LinkAction({ onClick, children, color = "#9146FF" }) {
+  const [done, setDone] = useState(false);
+  const handle = (e) => {
+    e.stopPropagation();
+    onClick();
+    setDone(true);
+    setTimeout(() => setDone(false), 1600);
+  };
+  return (
+    <button
+      onClick={handle}
+      className="text-xs px-2.5 py-1.5 rounded-lg font-medium w-full"
+      style={{
+        background: done ? "#5FA86E20" : `${color}18`,
+        color: done ? "#5FA86E" : color,
+        border: `1px solid ${done ? "#5FA86E" : color}55`,
+      }}
+    >
+      {done ? "✓ Готово" : children}
+    </button>
+  );
+}
+
 function Card({ children, className = "", style = {} }) {
   return (
     <div
       className={`rounded-2xl border card-hover ${className}`}
-      style={{ background: "#1B0E2E", borderColor: "#3A2459", boxShadow: "0 1px 2px rgba(0,0,0,0.2)", ...style }}
+      style={{
+        background: "linear-gradient(160deg, #1D1030 0%, #180C29 100%)",
+        borderColor: "#2E1B47",
+        boxShadow: "0 1px 3px rgba(0,0,0,0.3), inset 0 1px 0 rgba(255,255,255,0.02)",
+        ...style,
+      }}
     >
       {children}
     </div>
@@ -236,20 +325,20 @@ function Card({ children, className = "", style = {} }) {
 function ProgressBar({ value, max, color = "#9146FF" }) {
   const pct = max ? Math.min(100, Math.round((value / max) * 100)) : 100;
   return (
-    <div className="w-full h-2 rounded-full overflow-hidden" style={{ background: "#3A2459" }}>
+    <div className="w-full h-2 rounded-full overflow-hidden" style={{ background: "#2E1B47" }}>
       <div
         className="h-full rounded-full transition-all duration-500"
-        style={{ width: `${pct}%`, background: color }}
+        style={{ width: `${pct}%`, background: `linear-gradient(90deg, ${color}, ${color}CC)` }}
       />
     </div>
   );
 }
 
-function Badge({ children, color = "#8A8A8F", bg = "#3A2459" }) {
+function Badge({ children, color = "#9B93AB", bg = "#2E1B47" }) {
   return (
     <span
-      className="text-xs px-2 py-0.5 rounded-md num"
-      style={{ color, background: bg }}
+      className="text-xs px-2 py-0.5 rounded-md"
+      style={{ color, background: bg, fontWeight: 500, letterSpacing: "-0.01em" }}
     >
       {children}
     </span>
@@ -260,7 +349,7 @@ function Badge({ children, color = "#8A8A8F", bg = "#3A2459" }) {
    DASHBOARD
    ============================================================ */
 function Dashboard() {
-  const { content, projects, expenses } = useStore();
+  const { content, projects } = useStore();
   const published = content.filter((c) => c.status === "Опубликовано").length;
   const daysLeft = daysUntil(CONFIG.brand.deadline);
 
@@ -280,12 +369,10 @@ function Dashboard() {
   return (
     <div className="flex flex-col gap-5 pb-24">
       <div className="px-1 flex items-center gap-3">
-        <BoneIcon size={32} color="#9146FF" />
+        <BoneIcon size={34} color="#9146FF" />
         <div>
-          <h1 className="text-2xl font-semibold" style={{ color: "#EDEDEF" }}>
-            {CONFIG.brand.name}
-          </h1>
-          <p className="text-sm mt-0.5" style={{ color: "#8A8A8F" }}>
+          <h1 style={{ color: "#F0EEF5" }}>{CONFIG.brand.name}</h1>
+          <p className="text-sm mt-0.5" style={{ color: "#9B93AB" }}>
             {CONFIG.brand.seasonGoal} · <span className="num" style={{ color: "#9146FF" }}>{daysLeft} дней</span> до 31 авг
           </p>
         </div>
@@ -310,25 +397,26 @@ function Dashboard() {
         ))}
       </div>
 
-      {/* Деньги — краткая сводка */}
+      {/* Доход — краткая сводка */}
       {(() => {
         const earned = projects.filter((p) => p.paid).reduce((s, p) => s + (Number(p.payment) || 0), 0);
-        const spent = expenses.reduce((s, e) => s + (Number(e.price) || 0), 0);
-        const profit = earned - spent;
-        if (earned === 0 && spent === 0) return null;
+        const pending = projects.filter((p) => !p.paid && !p.archived).reduce((s, p) => s + (Number(p.payment) || 0), 0);
+        if (earned === 0 && pending === 0) return null;
         return (
           <Card className="p-4 mx-1">
             <div className="flex justify-between items-center">
               <div className="flex flex-col">
-                <span className="text-[10px] mb-0.5" style={{ color: "#5A5A5F" }}>ПРИБЫЛЬ</span>
-                <span className="num text-xl" style={{ color: profit >= 0 ? "#5FA86E" : "#D96E6E" }}>
-                  {profit < 0 ? "-" : ""}${Math.abs(profit).toLocaleString(undefined, { maximumFractionDigits: 0 })}
+                <span className="text-[10px] mb-0.5" style={{ color: "#635a75" }}>ЗАРАБОТАНО</span>
+                <span className="num text-xl" style={{ color: "#5FA86E" }}>
+                  ${earned.toLocaleString()}
                 </span>
               </div>
-              <div className="flex flex-col items-end gap-0.5">
-                <span className="num text-xs" style={{ color: "#5FA86E" }}>+${earned.toLocaleString()}</span>
-                <span className="num text-xs" style={{ color: "#D96E6E" }}>−${spent.toLocaleString(undefined, { maximumFractionDigits: 0 })}</span>
-              </div>
+              {pending > 0 && (
+                <div className="flex flex-col items-end gap-0.5">
+                  <span className="text-[10px]" style={{ color: "#635a75" }}>ЖДЁТ ОПЛАТЫ</span>
+                  <span className="num text-sm" style={{ color: "#D9A03B" }}>${pending.toLocaleString()}</span>
+                </div>
+              )}
             </div>
           </Card>
         );
@@ -2003,7 +2091,7 @@ function IdeasVault() {
    TREND RADAR
    ============================================================ */
 function TrendRadar() {
-  const { trends, addTrend, updateTrend, removeTrend } = useStore();
+  const { trends, addTrend, updateTrend, removeTrend, trendToIdea } = useStore();
   const [showForm, setShowForm] = useState(false);
   const [form, setForm] = useState({ title: "", platform: "", note: "" });
 
@@ -2105,6 +2193,11 @@ function TrendRadar() {
                   </button>
                 ))}
               </div>
+              {t.status !== "Использовано" && (
+                <div className="mt-2">
+                  <LinkAction onClick={() => trendToIdea(t)}>✦ Снять на эту тему → в Идеи</LinkAction>
+                </div>
+              )}
             </Card>
           ))}
           {g.items.length === 0 && <div className="text-xs px-1" style={{ color: "#3A2459" }}>—</div>}
@@ -2118,7 +2211,7 @@ function TrendRadar() {
    FOOTAGE LIBRARY
    ============================================================ */
 function FootageLibrary() {
-  const { footage, addFootage, updateFootage, removeFootage } = useStore();
+  const { footage, addFootage, updateFootage, removeFootage, footageToContent } = useStore();
   const [showForm, setShowForm] = useState(false);
   const [filterTag, setFilterTag] = useState("all");
   const [form, setForm] = useState({ title: "", tag: CONFIG.footageTags[0], date: "", note: "" });
@@ -2240,6 +2333,11 @@ function FootageLibrary() {
                 </button>
               ))}
             </div>
+            {f.status === "Не разобрано" && (
+              <div className="mt-2">
+                <LinkAction onClick={() => footageToContent(f)}>▦ Пора монтировать → в Планер</LinkAction>
+              </div>
+            )}
           </Card>
         ))}
         {filtered.length === 0 && <EmptyState icon="📼" title="Нет материала" hint="Заноси всё отснятое, чтобы не забыть, что уже лежит на диске." />}
@@ -2473,158 +2571,84 @@ function GoalsReflection() {
 /* ============================================================
    FINANCES — доходы (из проектов) + расходы + прибыль
    ============================================================ */
+/* ============================================================
+   ДОХОДЫ — заработок по проектам, разбивка, динамика
+   ============================================================ */
 function Finances() {
-  const { projects, expenses, addExpense, updateExpense, removeExpense } = useStore();
-  const [showForm, setShowForm] = useState(false);
-  const [filterCat, setFilterCat] = useState("all");
-  const [form, setForm] = useState({
-    name: "", category: CONFIG.expenseCategories[0],
-    frequency: CONFIG.expenseFrequency[0], price: "", date: "",
-  });
+  const { projects } = useStore();
 
-  const earned = projects.filter((p) => p.paid).reduce((s, p) => s + (Number(p.payment) || 0), 0);
+  const paid = projects.filter((p) => p.paid);
+  const earned = paid.reduce((s, p) => s + (Number(p.payment) || 0), 0);
   const pending = projects.filter((p) => !p.paid && !p.archived).reduce((s, p) => s + (Number(p.payment) || 0), 0);
-  const spent = expenses.reduce((s, e) => s + (Number(e.price) || 0), 0);
-  const profit = earned - spent;
+  const avgCheck = paid.length ? Math.round(earned / paid.length) : 0;
 
-  // Регулярные расходы в месяц — то, что съедает деньги каждый месяц
-  const monthlyBurn = expenses.reduce((s, e) => {
-    if (e.frequency === "Monthly") return s + (Number(e.price) || 0);
-    if (e.frequency === "Yearly") return s + (Number(e.price) || 0) / 12;
-    return s;
-  }, 0);
+  // Разбивка по клиентам
+  const byClient = useMemo(() => {
+    const map = {};
+    paid.forEach((p) => {
+      const key = p.client || "—";
+      map[key] = (map[key] || 0) + (Number(p.payment) || 0);
+    });
+    return Object.entries(map)
+      .map(([name, total]) => ({ name, total }))
+      .sort((a, b) => b.total - a.total);
+  }, [projects]);
 
-  const filtered = filterCat === "all" ? expenses : expenses.filter((e) => e.category === filterCat);
-  const sorted = [...filtered].sort((a, b) => new Date(b.date) - new Date(a.date));
-  const filteredSum = sorted.reduce((s, e) => s + (Number(e.price) || 0), 0);
-
-  const byCategory = CONFIG.expenseCategories
-    .map((c) => ({
-      name: c,
-      total: expenses.filter((e) => e.category === c).reduce((s, e) => s + (Number(e.price) || 0), 0),
-    }))
-    .filter((c) => c.total > 0)
-    .sort((a, b) => b.total - a.total);
-
-  const submit = () => {
-    if (!form.name.trim() || !form.price) return;
-    addExpense({ ...form, price: Number(form.price) });
-    setForm({ name: "", category: CONFIG.expenseCategories[0], frequency: CONFIG.expenseFrequency[0], price: "", date: "" });
-    setShowForm(false);
-  };
+  const maxClient = byClient.length ? byClient[0].total : 1;
+  const topClient = byClient[0];
 
   return (
     <div className="flex flex-col gap-4 pb-24">
-      <div className="flex items-center justify-between px-1">
-        <h1 className="text-xl font-semibold" style={{ color: "#EDEDEF" }}>Финансы</h1>
-        <button
-          onClick={() => setShowForm((s) => !s)}
-          className="text-sm px-3 py-1.5 rounded-lg font-medium"
-          style={{ background: "#9146FF", color: "#0F0518" }}
-        >
-          {showForm ? "Закрыть" : "+ Расход"}
-        </button>
-      </div>
+      <h1 style={{ color: "#F0EEF5" }}>Доходы</h1>
 
-      {/* Главная цифра — прибыль */}
+      {/* Главная цифра */}
       <Card className="p-5 mx-1 text-center">
-        <div className="text-[10px] mb-1.5" style={{ color: "#5A5A5F", letterSpacing: "0.08em" }}>ЧИСТАЯ ПРИБЫЛЬ</div>
-        <div className="num" style={{ fontSize: "34px", color: profit >= 0 ? "#5FA86E" : "#D96E6E", lineHeight: 1 }}>
-          {profit < 0 ? "-" : ""}${Math.abs(profit).toLocaleString(undefined, { maximumFractionDigits: 0 })}
+        <div className="text-[10px] mb-1.5" style={{ color: "#635a75", letterSpacing: "0.1em" }}>ЗАРАБОТАНО ВСЕГО</div>
+        <div className="num" style={{ fontSize: "38px", color: "#5FA86E", lineHeight: 1 }}>
+          ${earned.toLocaleString()}
         </div>
-        <div className="text-xs mt-2" style={{ color: "#5A5A5F" }}>
-          заработано минус потрачено
-        </div>
+        {pending > 0 && (
+          <div className="text-xs mt-2.5" style={{ color: "#D9A03B" }}>
+            + ${pending.toLocaleString()} ждёт оплаты
+          </div>
+        )}
       </Card>
 
       <div className="grid grid-cols-3 gap-2 px-1">
         <Card className="p-3">
-          <div className="text-[10px] mb-1" style={{ color: "#5A5A5F" }}>ДОХОД</div>
-          <div className="num text-base" style={{ color: "#5FA86E" }}>${earned.toLocaleString()}</div>
+          <div className="text-[10px] mb-1" style={{ color: "#635a75" }}>ПРОЕКТОВ</div>
+          <div className="num text-base" style={{ color: "#F0EEF5" }}>{paid.length}</div>
         </Card>
         <Card className="p-3">
-          <div className="text-[10px] mb-1" style={{ color: "#5A5A5F" }}>РАСХОД</div>
-          <div className="num text-base" style={{ color: "#D96E6E" }}>${spent.toLocaleString(undefined, { maximumFractionDigits: 0 })}</div>
+          <div className="text-[10px] mb-1" style={{ color: "#635a75" }}>СРЕДНИЙ ЧЕК</div>
+          <div className="num text-base" style={{ color: "#F0EEF5" }}>${avgCheck.toLocaleString()}</div>
         </Card>
         <Card className="p-3">
-          <div className="text-[10px] mb-1" style={{ color: "#5A5A5F" }}>ЖДЁТ</div>
-          <div className="num text-base" style={{ color: "#D9843B" }}>${pending.toLocaleString()}</div>
+          <div className="text-[10px] mb-1" style={{ color: "#635a75" }}>КЛИЕНТОВ</div>
+          <div className="num text-base" style={{ color: "#F0EEF5" }}>{byClient.length}</div>
         </Card>
       </div>
 
-      {monthlyBurn > 0 && (
+      {topClient && (
         <Card className="p-3 mx-1 flex items-center justify-between">
-          <span className="text-xs" style={{ color: "#8A8A8F" }}>Регулярные расходы в месяц</span>
-          <span className="num text-sm" style={{ color: "#D9843B" }}>
-            ${monthlyBurn.toLocaleString(undefined, { maximumFractionDigits: 0 })}/мес
-          </span>
+          <span className="text-xs" style={{ color: "#9B93AB" }}>Топ-клиент — {topClient.name}</span>
+          <span className="num text-sm" style={{ color: "#9146FF" }}>${topClient.total.toLocaleString()}</span>
         </Card>
       )}
 
-      {showForm && (
-        <Card className="p-4 mx-1 flex flex-col gap-3">
-          <input
-            placeholder="На что потратил"
-            value={form.name}
-            onChange={(e) => setForm({ ...form, name: e.target.value })}
-            className="px-3 py-2 rounded-lg text-sm outline-none"
-            style={{ background: "#0F0518", border: "1px solid #3A2459", color: "#EDEDEF" }}
-          />
-          <div className="grid grid-cols-2 gap-2">
-            <select
-              value={form.category}
-              onChange={(e) => setForm({ ...form, category: e.target.value })}
-              className="px-3 py-2 rounded-lg text-sm outline-none"
-              style={{ background: "#0F0518", border: "1px solid #3A2459", color: "#EDEDEF" }}
-            >
-              {CONFIG.expenseCategories.map((c) => <option key={c}>{c}</option>)}
-            </select>
-            <select
-              value={form.frequency}
-              onChange={(e) => setForm({ ...form, frequency: e.target.value })}
-              className="px-3 py-2 rounded-lg text-sm outline-none"
-              style={{ background: "#0F0518", border: "1px solid #3A2459", color: "#EDEDEF" }}
-            >
-              {CONFIG.expenseFrequency.map((f) => <option key={f}>{f}</option>)}
-            </select>
-          </div>
-          <div className="grid grid-cols-2 gap-2">
-            <input
-              type="number"
-              step="0.01"
-              placeholder="Сумма $"
-              value={form.price}
-              onChange={(e) => setForm({ ...form, price: e.target.value })}
-              className="px-3 py-2 rounded-lg text-sm outline-none"
-              style={{ background: "#0F0518", border: "1px solid #3A2459", color: "#EDEDEF" }}
-            />
-            <input
-              type="date"
-              value={form.date}
-              onChange={(e) => setForm({ ...form, date: e.target.value })}
-              className="px-3 py-2 rounded-lg text-sm outline-none"
-              style={{ background: "#0F0518", border: "1px solid #3A2459", color: "#EDEDEF" }}
-            />
-          </div>
-          <button onClick={submit} className="text-sm px-3 py-2 rounded-lg font-medium" style={{ background: "#5FA86E", color: "#0F0518" }}>
-            Сохранить
-          </button>
-        </Card>
-      )}
-
-      {/* Разбивка по категориям */}
-      {byCategory.length > 0 && (
+      {/* Разбивка по клиентам */}
+      {byClient.length > 0 && (
         <Card className="p-4 mx-1">
-          <div className="text-sm font-medium mb-3" style={{ color: "#EDEDEF" }}>Куда уходят деньги</div>
+          <div className="text-sm font-medium mb-3" style={{ color: "#F0EEF5" }}>Кто сколько принёс</div>
           <div className="flex flex-col gap-2.5">
-            {byCategory.map((c) => (
+            {byClient.map((c) => (
               <div key={c.name} className="flex flex-col gap-1">
                 <div className="flex justify-between text-xs">
-                  <span style={{ color: "#EDEDEF" }}>{c.name}</span>
-                  <span className="num" style={{ color: "#8A8A8F" }}>${c.total.toLocaleString(undefined, { maximumFractionDigits: 0 })}</span>
+                  <span style={{ color: "#F0EEF5" }}>{c.name}</span>
+                  <span className="num" style={{ color: "#9B93AB" }}>${c.total.toLocaleString()}</span>
                 </div>
-                <div className="w-full h-1.5 rounded-full overflow-hidden" style={{ background: "#3A2459" }}>
-                  <div className="h-full rounded-full" style={{ width: `${(c.total / spent) * 100}%`, background: "#9146FF" }} />
+                <div className="w-full h-1.5 rounded-full overflow-hidden" style={{ background: "#2E1B47" }}>
+                  <div className="h-full rounded-full" style={{ width: `${(c.total / maxClient) * 100}%`, background: "linear-gradient(90deg, #9146FF, #9146FFCC)" }} />
                 </div>
               </div>
             ))}
@@ -2632,67 +2656,9 @@ function Finances() {
         </Card>
       )}
 
-      {/* Фильтр категорий */}
-      <div className="flex gap-2 px-1 overflow-x-auto pb-1">
-        <button
-          onClick={() => setFilterCat("all")}
-          className="text-xs px-3 py-1.5 rounded-full whitespace-nowrap"
-          style={{ background: filterCat === "all" ? "#9146FF" : "#3A2459", color: filterCat === "all" ? "#0F0518" : "#8A8A8F" }}
-        >
-          Все
-        </button>
-        {CONFIG.expenseCategories.map((c) => (
-          <button
-            key={c}
-            onClick={() => setFilterCat(c)}
-            className="text-xs px-3 py-1.5 rounded-full whitespace-nowrap"
-            style={{ background: filterCat === c ? "#9146FF" : "#3A2459", color: filterCat === c ? "#0F0518" : "#8A8A8F" }}
-          >
-            {c}
-          </button>
-        ))}
-      </div>
-
-      <div className="flex flex-col gap-2 px-1">
-        {sorted.map((e) => (
-          <Card key={e.id} className="p-3">
-            <div className="flex justify-between items-center gap-2">
-              <div className="flex flex-col gap-1 flex-1 min-w-0">
-                <EditableTitle
-                  value={e.name}
-                  onSave={(v) => updateExpense(e.id, { name: v })}
-                  className="text-sm font-medium"
-                  style={{ color: "#EDEDEF" }}
-                />
-                <div className="flex items-center gap-2 flex-wrap">
-                  <Badge>{e.category}</Badge>
-                  {e.frequency !== "One-Time" && (
-                    <Badge color="#D9843B">{e.frequency === "Monthly" ? "ежемес." : "ежегодно"}</Badge>
-                  )}
-                  {e.date && <span className="num text-xs" style={{ color: "#5A5A5F" }}>{e.date}</span>}
-                </div>
-              </div>
-              <span className="num text-sm flex-shrink-0" style={{ color: "#D96E6E" }}>
-                ${Number(e.price).toLocaleString(undefined, { minimumFractionDigits: 2 })}
-              </span>
-              <DeleteButton onDelete={() => removeExpense(e.id)} itemName="этот расход" />
-            </div>
-          </Card>
-        ))}
-
-        {sorted.length > 0 && (
-          <div className="flex justify-between items-center px-2 py-3">
-            <span className="text-xs" style={{ color: "#5A5A5F" }}>SUM ({sorted.length})</span>
-            <span className="num text-sm" style={{ color: "#EDEDEF" }}>
-              ${filteredSum.toLocaleString(undefined, { minimumFractionDigits: 2 })}
-            </span>
-          </div>
-        )}
-
-        {sorted.length === 0 && (
-          <EmptyState icon="💸" title="Нет расходов" hint="Техника, софт, домены, курсы — всё, что вычитается из прибыли." />
-        )}
-      </div>
+      {byClient.length === 0 && (
+        <EmptyState icon="💰" title="Пока нет доходов" hint="Отметь проекты как оплаченные во вкладке Клиенты — они появятся здесь." />
+      )}
     </div>
   );
 }
@@ -2701,7 +2667,7 @@ function Finances() {
    INSPIRATION BANK — референсы с тегами приёмов
    ============================================================ */
 function InspirationBank() {
-  const { inspiration, addInspiration, updateInspiration, removeInspiration } = useStore();
+  const { inspiration, addInspiration, updateInspiration, removeInspiration, inspirationToIdea } = useStore();
   const [showForm, setShowForm] = useState(false);
   const [filterTag, setFilterTag] = useState("all");
   const [form, setForm] = useState({ title: "", link: "", tags: [], note: "" });
@@ -2835,6 +2801,9 @@ function InspirationBank() {
               </div>
               <DeleteButton onDelete={() => removeInspiration(i.id)} itemName="этот референс" />
             </div>
+            <div className="mt-2.5">
+              <LinkAction onClick={() => inspirationToIdea(i)}>✦ Хочу применить → в Идеи</LinkAction>
+            </div>
           </Card>
         ))}
         {filtered.length === 0 && (
@@ -2851,7 +2820,7 @@ function InspirationBank() {
    NOTES — учебные заметки, конспекты
    ============================================================ */
 function StudyNotes() {
-  const { notes, addNote, updateNote, removeNote } = useStore();
+  const { notes, addNote, updateNote, removeNote, noteToIdea } = useStore();
   const [showForm, setShowForm] = useState(false);
   const [expanded, setExpanded] = useState(null);
   const [form, setForm] = useState({ title: "", source: "", body: "" });
@@ -2950,6 +2919,9 @@ function StudyNotes() {
                   {isOpen ? "Свернуть" : "Читать"}
                 </button>
               )}
+              <div className="mt-2.5">
+                <LinkAction onClick={() => noteToIdea(n)}>✦ Сделать видео → в Идеи</LinkAction>
+              </div>
             </Card>
           );
         })}
@@ -3112,24 +3084,29 @@ function BrandBank() {
   return (
     <div className="flex flex-col gap-5 pb-24">
       <div className="px-1">
-        <h1 className="text-xl font-semibold" style={{ color: "#EDEDEF" }}>
-          Brand Bank
-        </h1>
-        <p className="text-sm mt-1" style={{ color: "#8A8A8F" }}>Все активы Bone.aep в одном месте</p>
+        <h1 style={{ color: "#F0EEF5" }}>Brand Bank</h1>
+        <p className="text-sm mt-1" style={{ color: "#9B93AB" }}>Все активы bone.aep в одном месте</p>
       </div>
 
       {/* Logo */}
-      <Card className="p-6 mx-1 flex flex-col items-center gap-3">
-        <BoneIcon size={56} color="#9146FF" />
-        <div className="flex items-baseline gap-1">
-          <span className="text-2xl font-bold" style={{ color: "#EDEDEF" }}>bone<span style={{ color: "#9146FF" }}>.</span>aep</span>
-        </div>
-        <span className="text-sm italic" style={{ fontFamily: "Playfair Display, serif", color: "#8A8A8F" }}>
-          {CONFIG.tagline}
-        </span>
+      <Card className="p-8 mx-1 flex flex-col items-center gap-4">
+        <BoneLogo height={40} showTagline />
         <a href={`https://${CONFIG.website}`} target="_blank" rel="noreferrer" className="text-xs num mt-1" style={{ color: "#9146FF" }}>
           {CONFIG.website}
         </a>
+      </Card>
+
+      {/* Правила логотипа */}
+      <Card className="p-4 mx-1">
+        <div className="text-sm font-medium mb-3" style={{ color: "#F0EEF5" }}>Правила логотипа</div>
+        <div className="flex flex-col gap-2">
+          {CONFIG.logoRules.map((rule, i) => (
+            <div key={i} className="flex gap-2.5 items-start">
+              <span className="num text-xs flex-shrink-0 mt-0.5" style={{ color: "#9146FF" }}>{String(i + 1).padStart(2, "0")}</span>
+              <span className="text-xs" style={{ color: "#9B93AB", lineHeight: 1.55 }}>{rule}</span>
+            </div>
+          ))}
+        </div>
       </Card>
 
       {/* Social links */}
@@ -3170,11 +3147,22 @@ function BrandBank() {
 
       {/* Typography */}
       <Card className="p-4 mx-1">
-        <div className="text-sm font-medium mb-3" style={{ color: "#EDEDEF" }}>Типографика</div>
-        <div className="flex flex-col gap-2 text-xs">
-          <div className="flex justify-between"><span style={{ color: "#8A8A8F" }}>Дисплей</span><span style={{ color: "#EDEDEF" }}>{CONFIG.typography.display}</span></div>
-          <div className="flex justify-between"><span style={{ color: "#8A8A8F" }}>Текст</span><span style={{ color: "#EDEDEF" }}>{CONFIG.typography.body}</span></div>
-          <div className="flex justify-between"><span style={{ color: "#8A8A8F" }}>Акцент</span><span style={{ color: "#EDEDEF" }}>{CONFIG.typography.accent}</span></div>
+        <div className="text-sm font-medium mb-3" style={{ color: "#F0EEF5" }}>Типографика</div>
+        <div className="flex flex-col gap-3">
+          {[
+            { label: "Дисплей", value: CONFIG.typography.display, sample: "bone.aep", style: { fontSize: "20px", fontWeight: 700, letterSpacing: "-0.03em" } },
+            { label: "Текст", value: CONFIG.typography.body, sample: "Основной текст интерфейса", style: { fontSize: "14px", fontWeight: 450 } },
+            { label: "Цифры", value: CONFIG.typography.numbers, sample: "$8,094 · 1,100", style: { fontSize: "16px" }, cls: "num" },
+            { label: "Акцент", value: CONFIG.typography.accent, sample: CONFIG.tagline, style: { fontFamily: "Playfair Display, serif", fontStyle: "italic", fontSize: "15px" } },
+          ].map((t) => (
+            <div key={t.label} className="flex flex-col gap-1 pb-3 border-b last:border-0 last:pb-0" style={{ borderColor: "#2E1B47" }}>
+              <div className="flex justify-between items-baseline gap-3">
+                <span className="text-[10px] uppercase flex-shrink-0" style={{ color: "#635a75", letterSpacing: "0.08em" }}>{t.label}</span>
+                <span className="text-[11px] text-right" style={{ color: "#9B93AB" }}>{t.value}</span>
+              </div>
+              <span className={t.cls || ""} style={{ color: "#F0EEF5", ...t.style }}>{t.sample}</span>
+            </div>
+          ))}
         </div>
       </Card>
 
@@ -3183,7 +3171,59 @@ function BrandBank() {
         <div className="text-sm font-medium mb-2" style={{ color: "#EDEDEF" }}>Видение</div>
         <p className="text-sm" style={{ color: "#8A8A8F" }}>{CONFIG.brand.vision}</p>
       </Card>
+
+      <DataBackup />
     </div>
+  );
+}
+
+/* Бэкап данных — скачать/загрузить всё в файл. Страховка от потери. */
+function DataBackup() {
+  const { exportData, importData } = useStore();
+  const confirm = useConfirm();
+  const fileRef = useRef(null);
+
+  const handleImport = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const ok = await confirm({
+      title: "Загрузить из файла?",
+      message: "Текущие данные будут заменены содержимым файла. Сделай бэкап заранее, если нужно.",
+      confirmLabel: "Загрузить",
+    });
+    if (!ok) { e.target.value = ""; return; }
+    const text = await file.text();
+    const success = importData(text);
+    if (!success) {
+      await confirm({ title: "Не получилось", message: "Файл повреждён или неверного формата.", confirmLabel: "Ок" });
+    }
+    e.target.value = "";
+  };
+
+  return (
+    <Card className="p-4 mx-1">
+      <div className="text-sm font-medium mb-1" style={{ color: "#F0EEF5" }}>Бэкап данных</div>
+      <p className="text-xs mb-3" style={{ color: "#635a75", lineHeight: 1.5 }}>
+        Скачай всё в файл на всякий случай. Если что-то случится с базой — восстановишь одним кликом.
+      </p>
+      <div className="flex gap-2">
+        <button
+          onClick={exportData}
+          className="flex-1 text-sm py-2.5 rounded-xl font-medium"
+          style={{ background: "#9146FF", color: "#0F0518" }}
+        >
+          ↓ Скачать бэкап
+        </button>
+        <button
+          onClick={() => fileRef.current?.click()}
+          className="flex-1 text-sm py-2.5 rounded-xl font-medium"
+          style={{ background: "#1E0E33", color: "#9146FF", border: "1px solid #9146FF" }}
+        >
+          ↑ Загрузить
+        </button>
+        <input ref={fileRef} type="file" accept="application/json,.json" onChange={handleImport} style={{ display: "none" }} />
+      </div>
+    </Card>
   );
 }
 
@@ -3206,7 +3246,7 @@ const TABS = [
   { id: "insights", label: "Инсайты", icon: "💬", group: "Аудитория" },
 
   { id: "projects", label: "Клиенты", icon: "◆", group: "Бизнес" },
-  { id: "finances", label: "Финансы", icon: "$", group: "Бизнес" },
+  { id: "finances", label: "Доходы", icon: "$", group: "Бизнес" },
   { id: "brand", label: "Brand Bank", icon: "🦴", group: "Бизнес" },
 
   { id: "notes", label: "Заметки", icon: "🧠", group: "База знаний" },
@@ -3226,9 +3266,8 @@ function BoneOSInner() {
   if (!isLoaded) {
     return (
       <div className="min-h-screen w-full flex items-center justify-center" style={{ background: "#0F0518" }}>
-        <div className="flex flex-col items-center gap-3">
-          <BoneIcon size={36} color="#9146FF" />
-          <span className="text-sm" style={{ color: "#5A5A5F" }}>Загрузка…</span>
+        <div className="flex flex-col items-center gap-4" style={{ animation: "pulse 1.6s ease-in-out infinite" }}>
+          <BoneLogo height={34} showTagline />
         </div>
       </div>
     );
@@ -3237,69 +3276,85 @@ function BoneOSInner() {
   return (
     <div
       className="min-h-screen w-full md:flex"
-      style={{ background: "#0F0518" }}
+      style={{ background: "radial-gradient(120% 80% at 15% 0%, #150A24 0%, #0F0518 55%)" }}
     >
       <style>{`
-        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Playfair+Display:ital@1&display=swap');
+        @import url('https://fonts.googleapis.com/css2?family=Geist:wght@300;400;500;600;700&family=Playfair+Display:ital@1&display=swap');
         :root {
-          --font-display: -apple-system, 'SF Pro Display', 'Inter', sans-serif;
+          --font-display: 'Geist', -apple-system, 'SF Pro Display', system-ui, sans-serif;
+          --accent: #9146FF;
         }
-        * { font-family: var(--font-display); font-weight: 500; box-sizing: border-box; -webkit-font-smoothing: antialiased; }
-        h1, h2, .font-heavy { font-weight: 600 !important; letter-spacing: -0.01em; }
+        * { font-family: var(--font-display); box-sizing: border-box; -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; }
+        body { margin: 0; }
+        span, div, p, button, a, label, li { font-weight: 450; }
+        h1, h2, h3 { letter-spacing: -0.025em; }
 
-        /* Цифры: табличные (не прыгают при изменении), плотный трекинг —
-           как в Linear/Stripe. Заменяет "программистский" моношрифт. */
+        /* Цифры — табличные, плотный трекинг (Linear/Stripe стиль) */
         .num {
-          font-feature-settings: 'tnum' 1, 'ss01' 1;
+          font-feature-settings: 'tnum' 1, 'cv01' 1;
           font-variant-numeric: tabular-nums;
           letter-spacing: -0.02em;
-          font-weight: 550;
+          font-weight: 560;
         }
+
         select, input, textarea { -webkit-appearance: none; appearance: none; }
         .tabs-scroll::-webkit-scrollbar { display: none; }
-        ::-webkit-scrollbar { width: 6px; height: 6px; }
-        ::-webkit-scrollbar-thumb { background: #3A2459; border-radius: 3px; }
+        ::-webkit-scrollbar { width: 7px; height: 7px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: #2E1B47; border-radius: 4px; }
+        ::-webkit-scrollbar-thumb:hover { background: #432B63; }
         .desktop-nav { display: none; }
         .mobile-nav { display: flex; }
 
         @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
         @keyframes scaleIn { from { opacity: 0; transform: scale(0.96) translateY(8px); } to { opacity: 1; transform: scale(1) translateY(0); } }
-        @keyframes slideDown { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: translateY(0); } }
+        @keyframes slideUp { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+        @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: 0.55; } }
 
-        .anim-in { animation: slideDown 0.2s ease; }
+        .content-area > * { animation: slideUp 0.35s cubic-bezier(0.22, 1, 0.36, 1); }
 
-        button { transition: opacity 0.15s ease, background 0.15s ease, color 0.15s ease; cursor: pointer; }
-        button:active { opacity: 0.7; }
+        button { transition: opacity 0.15s ease, background 0.18s ease, color 0.15s ease, transform 0.1s ease; cursor: pointer; }
+        button:active { transform: scale(0.975); }
         button:disabled { cursor: not-allowed; }
 
+        input, textarea, select {
+          transition: border-color 0.18s ease, background 0.18s ease, box-shadow 0.18s ease;
+        }
         input:focus, textarea:focus, select:focus {
           border-color: #9146FF !important;
           outline: none;
+          box-shadow: 0 0 0 3px rgba(145,70,255,0.12);
         }
-        input::placeholder, textarea::placeholder { color: #5A5A5F; }
+        input::placeholder, textarea::placeholder { color: #635a75; }
+        input:hover, textarea:hover, select:hover { border-color: #432B63 !important; }
 
-        .card-hover { transition: border-color 0.15s ease; }
-        .card-hover:hover { border-color: #4A2F73 !important; }
-
-        /* Мягкая подсветка активной кнопки — глубина без грубых теней */
-        .glow { box-shadow: 0 0 0 1px rgba(145,70,255,0.2), 0 4px 16px rgba(145,70,255,0.15); }
-
-        /* Заголовки страниц — крупнее и с воздухом */
-        h1 { font-size: 22px; letter-spacing: -0.02em; }
-        @media (min-width: 768px) { h1 { font-size: 26px; } }
-
-        /* Скругления полей помягче, фокус — плавный */
-        input, textarea, select {
-          transition: border-color 0.15s ease, background 0.15s ease;
+        /* iOS: шрифт < 16px в полях вызывает автозум при фокусе — не даём */
+        @media (max-width: 767px) {
+          input, textarea, select { font-size: 16px !important; }
+          button { min-height: 38px; }
+          .content-area { padding-bottom: 110px; }
         }
-        input:hover, textarea:hover, select:hover { background: #150826 !important; }
+        /* Убираем подсветку тапа на iOS */
+        * { -webkit-tap-highlight-color: transparent; }
+        /* Плавный скролл с инерцией */
+        .content-area { -webkit-overflow-scrolling: touch; }
+
+        .card-hover { transition: border-color 0.18s ease, transform 0.18s ease; }
+        .card-hover:hover { border-color: #432B63 !important; }
+
+        /* Мягкое свечение активного элемента */
+        .glow { box-shadow: 0 0 0 1px rgba(145,70,255,0.25), 0 6px 20px rgba(145,70,255,0.18); }
+
+        h1 { font-size: 24px; font-weight: 600; letter-spacing: -0.03em; }
+        @media (min-width: 768px) { h1 { font-size: 28px; } }
+
         @media (min-width: 768px) {
           .desktop-nav { display: flex; }
           .mobile-nav { display: none; }
-          .content-area { max-width: 720px; margin: 0 auto; padding: 40px 32px; }
+          .content-area { max-width: 760px; margin: 0 auto; padding: 44px 36px; }
         }
         @media (min-width: 1200px) {
-          .content-area { max-width: 880px; }
+          .content-area { max-width: 900px; }
         }
       `}</style>
 
@@ -3319,9 +3374,8 @@ function BoneOSInner() {
           overflowY: "auto",
         }}
       >
-        <div className="flex items-center gap-2.5 px-3 mb-7">
-          <BoneIcon size={26} color="#9146FF" />
-          <span className="text-base" style={{ color: "#EDEDEF", fontWeight: 600, letterSpacing: "-0.01em" }}>Bone OS</span>
+        <div className="px-3 mb-7">
+          <BoneLogo height={24} />
         </div>
         {TAB_GROUPS.map((group) => (
           <div key={group} className="mb-4">
@@ -3347,6 +3401,9 @@ function BoneOSInner() {
             ))}
           </div>
         ))}
+        <div className="mt-auto pt-3" style={{ borderTop: "1px solid #2E1B47" }}>
+          <SyncIndicator />
+        </div>
       </div>
 
       {/* Main content */}
@@ -3472,12 +3529,49 @@ function BoneOSInner() {
   );
 }
 
+class ErrorBoundary extends React.Component {
+  constructor(props) {
+    super(props);
+    this.state = { hasError: false, error: null };
+  }
+  static getDerivedStateFromError(error) {
+    return { hasError: true, error };
+  }
+  componentDidCatch(error, info) {
+    console.error("Bone OS поймал ошибку:", error, info);
+  }
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div className="min-h-screen w-full flex items-center justify-center px-6" style={{ background: "#0F0518" }}>
+          <div className="flex flex-col items-center gap-4 text-center" style={{ maxWidth: "360px" }}>
+            <BoneLogo height={30} />
+            <div className="text-sm" style={{ color: "#9B93AB", lineHeight: 1.6 }}>
+              Что-то пошло не так на этом экране. Данные в безопасности — они сохранены.
+            </div>
+            <button
+              onClick={() => window.location.reload()}
+              className="text-sm px-4 py-2.5 rounded-xl font-medium"
+              style={{ background: "#9146FF", color: "#0F0518" }}
+            >
+              Перезагрузить
+            </button>
+          </div>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
+
 export default function BoneOS() {
   return (
-    <StoreProvider>
-      <ConfirmProvider>
-        <BoneOSInner />
-      </ConfirmProvider>
-    </StoreProvider>
+    <ErrorBoundary>
+      <StoreProvider>
+        <ConfirmProvider>
+          <BoneOSInner />
+        </ConfirmProvider>
+      </StoreProvider>
+    </ErrorBoundary>
   );
 }
