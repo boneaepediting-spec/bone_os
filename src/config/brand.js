@@ -47,7 +47,6 @@ const CONFIG = {
   footageStatuses: ["Не разобрано", "В монтаже", "Использовано", "Архив"],
   footageTags: ["B-roll", "Интервью", "Talking head", "Закулисье", "Экран/скринкаст"],
   insightTags: ["Идея для видео", "Частый вопрос", "Похвала", "Критика"],
-  invoiceStatuses: ["Не отправлен", "Отправлен", "Оплачен", "Просрочен"],
   outreachStatuses: [
     { id: "new", label: "Не отправлял", color: "#5A5A5F" },
     { id: "sent", label: "Отправил", color: "#6E9CD9" },
@@ -57,8 +56,6 @@ const CONFIG = {
   niches: ["Финансы", "Фитнес", "Бизнес", "Крипто", "Гейминг", "Обучение", "Lifestyle", "Тех", "Другое"],
 
   // Расходы
-  expenseCategories: ["Техника", "Софт/Плагины", "Домены/Хостинг", "Обучение", "Другое"],
-  expenseFrequency: ["One-Time", "Monthly", "Yearly"],
 
   // Банк вдохновения — теги приёмов
   inspirationTags: [
@@ -94,10 +91,18 @@ const CONFIG = {
     ],
   },
   typography: {
-    display: "SF Pro Display Heavy / Bold",
-    body: "SF Pro Display Thin",
-    accent: "Playfair Display Italic (слоган)",
+    display: "Geist Bold / SemiBold — заголовки, логотип",
+    body: "Geist Regular / Medium — основной текст",
+    numbers: "Geist tabular-nums — все цифры и суммы",
+    accent: "Playfair Display Italic — только слоган",
   },
+  logoRules: [
+    "Кость всегда слева от текста, наклон −18°",
+    "Точка между bone и aep — всегда Electric Purple #9146FF",
+    "Минимальный размер по высоте — 20px, иначе кость теряет форму",
+    "На тёмном фоне текст белый, на светлом — Dark Purple #11001C",
+    "Слоган ставится только под логотипом, не рядом",
+  ],
   tagline: "makes video better",
 };
 
