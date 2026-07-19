@@ -69,6 +69,14 @@ const CONFIG = {
 
   // Ресурсы
   resourceTypes: ["Софт", "Плагин", "Книга", "Курс", "Footage", "Другое"],
+
+  // Апгрейды самого приложения
+  upgradePriorities: [
+    { id: "must", label: "Очень нужно", color: "#E06B6B" },
+    { id: "want", label: "Хочу", color: "#D9A03B" },
+    { id: "maybe", label: "Когда-нибудь", color: "#635a75" },
+  ],
+  upgradeStatuses: ["Идея", "В работе", "Готово"],
   habitTarget: { label: "Польский C1", weeklyTarget: 5 },
   social: [
     { id: "tiktok", label: "TikTok", handle: "@bone_aep", url: "https://www.tiktok.com/@bone_aep" },
