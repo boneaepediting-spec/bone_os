@@ -1099,14 +1099,17 @@ function startOfWeek(d = new Date()) {
 
 function WeeklySystem() {
   const { weeks, toggleWeekItem, habits, toggleHabit } = useStore();
-  const weekStart = startOfWeek();
+  // startOfWeek() создаёт новый Date при каждом рендере — фиксируем,
+  // иначе useMemo ниже пересчитывается бесконечно.
+  const weekStart = useMemo(() => startOfWeek(), []);
   const weekKey = getWeekKey(weekStart);
   const weekData = weeks[weekKey] || {};
 
   const streak = useMemo(() => {
     let count = 0;
-    let cursor = new Date(weekStart);
-    while (true) {
+    const cursor = new Date(weekStart);
+    // Жёсткий предел в 260 недель (5 лет) — страховка от бесконечного цикла
+    for (let i = 0; i < 260; i++) {
       const key = getWeekKey(cursor);
       const w = weeks[key];
       const allDone = w && CONFIG.weeklySystem.every((item) => w[item.id]);
@@ -3080,6 +3083,168 @@ function ColorSwatch({ color }) {
   );
 }
 
+/* ============================================================
+   АПГРЕЙДЫ — идеи по улучшению самого приложения
+   ============================================================ */
+function Upgrades() {
+  const { upgrades, addUpgrade, updateUpgrade, removeUpgrade } = useStore();
+  const [showForm, setShowForm] = useState(false);
+  const [filter, setFilter] = useState("open");
+  const [form, setForm] = useState({ title: "", note: "", priority: "want" });
+
+  const prioById = (id) => CONFIG.upgradePriorities.find((p) => p.id === id);
+
+  const filtered = upgrades.filter((u) => {
+    if (filter === "open") return u.status !== "Готово";
+    if (filter === "done") return u.status === "Готово";
+    return true;
+  });
+
+  // Сортировка: сначала по важности, потом новые
+  const order = { must: 0, want: 1, maybe: 2 };
+  const sorted = [...filtered].sort((a, b) => {
+    const d = (order[a.priority] ?? 9) - (order[b.priority] ?? 9);
+    return d !== 0 ? d : new Date(b.date) - new Date(a.date);
+  });
+
+  const openCount = upgrades.filter((u) => u.status !== "Готово").length;
+  const doneCount = upgrades.filter((u) => u.status === "Готово").length;
+
+  const submit = () => {
+    if (!form.title.trim()) return;
+    addUpgrade(form);
+    setForm({ title: "", note: "", priority: "want" });
+    setShowForm(false);
+  };
+
+  return (
+    <div className="flex flex-col gap-4 pb-24">
+      <div className="flex items-center justify-between px-1">
+        <h1 style={{ color: "#F0EEF5" }}>Апгрейды</h1>
+        <button
+          onClick={() => setShowForm((s) => !s)}
+          className="text-sm px-3 py-1.5 rounded-lg font-medium"
+          style={{ background: "#9146FF", color: "#0F0518" }}
+        >
+          {showForm ? "Закрыть" : "+ Идея"}
+        </button>
+      </div>
+      <p className="text-xs px-1" style={{ color: "#635a75" }}>
+        Что доработать в самом приложении. Записывай сразу, как заметил — потом соберём в задачу.
+      </p>
+
+      {showForm && (
+        <Card className="p-4 mx-1 flex flex-col gap-3">
+          <input
+            placeholder="Что улучшить"
+            value={form.title}
+            onChange={(e) => setForm({ ...form, title: e.target.value })}
+            className="px-3 py-2.5 rounded-xl text-sm outline-none"
+            style={{ background: "#0F0518", border: "1px solid #2E1B47", color: "#F0EEF5" }}
+          />
+          <textarea
+            placeholder="Зачем это нужно / как должно работать"
+            value={form.note}
+            onChange={(e) => setForm({ ...form, note: e.target.value })}
+            rows={2}
+            className="px-3 py-2.5 rounded-xl text-sm outline-none resize-none"
+            style={{ background: "#0F0518", border: "1px solid #2E1B47", color: "#F0EEF5", lineHeight: 1.5 }}
+          />
+          <div className="flex gap-1.5">
+            {CONFIG.upgradePriorities.map((p) => (
+              <button
+                key={p.id}
+                onClick={() => setForm({ ...form, priority: p.id })}
+                className="flex-1 text-xs py-2 rounded-lg font-medium"
+                style={{
+                  background: form.priority === p.id ? p.color : "#0F0518",
+                  color: form.priority === p.id ? "#0F0518" : "#9B93AB",
+                  border: `1px solid ${form.priority === p.id ? p.color : "#2E1B47"}`,
+                }}
+              >
+                {p.label}
+              </button>
+            ))}
+          </div>
+          <button onClick={submit} className="text-sm px-3 py-2.5 rounded-xl font-medium" style={{ background: "#5FA86E", color: "#0F0518" }}>
+            Сохранить
+          </button>
+        </Card>
+      )}
+
+      {/* Фильтр */}
+      <div className="flex gap-1 p-1 rounded-xl mx-1" style={{ background: "#17092A", border: "1px solid #2E1B47" }}>
+        {[
+          { id: "open", label: `Активные (${openCount})` },
+          { id: "done", label: `Готово (${doneCount})` },
+          { id: "all", label: "Все" },
+        ].map((f) => (
+          <button
+            key={f.id}
+            onClick={() => setFilter(f.id)}
+            className="flex-1 text-xs py-2 rounded-lg"
+            style={{
+              background: filter === f.id ? "#9146FF" : "transparent",
+              color: filter === f.id ? "#0F0518" : "#9B93AB",
+              fontWeight: filter === f.id ? 600 : 500,
+            }}
+          >
+            {f.label}
+          </button>
+        ))}
+      </div>
+
+      <div className="flex flex-col gap-2 px-1">
+        {sorted.map((u) => {
+          const prio = prioById(u.priority);
+          const done = u.status === "Готово";
+          return (
+            <Card key={u.id} className="p-3" style={done ? { opacity: 0.55 } : {}}>
+              <div className="flex justify-between items-start gap-2">
+                <div className="flex flex-col gap-1 flex-1 min-w-0">
+                  <EditableTitle
+                    value={u.title}
+                    onSave={(v) => updateUpgrade(u.id, { title: v })}
+                    className="text-sm font-medium"
+                    style={{ color: "#F0EEF5", textDecoration: done ? "line-through" : "none" }}
+                  />
+                  <div className="flex items-center gap-2 flex-wrap">
+                    {prio && <Badge color={prio.color} bg={`${prio.color}22`}>{prio.label}</Badge>}
+                    <span className="num text-xs" style={{ color: "#635a75" }}>{u.date}</span>
+                  </div>
+                  {u.note && <span className="text-xs mt-0.5" style={{ color: "#9B93AB", lineHeight: 1.5 }}>{u.note}</span>}
+                </div>
+                <DeleteButton onDelete={() => removeUpgrade(u.id)} itemName="эту идею" />
+              </div>
+
+              <div className="flex gap-1.5 mt-2.5">
+                {CONFIG.upgradeStatuses.map((s) => (
+                  <button
+                    key={s}
+                    onClick={() => updateUpgrade(u.id, { status: s })}
+                    className="flex-1 text-xs py-1.5 rounded-lg"
+                    style={{
+                      background: u.status === s ? (s === "Готово" ? "#5FA86E" : "#9146FF") : "#0F0518",
+                      color: u.status === s ? "#0F0518" : "#9B93AB",
+                      border: "1px solid #2E1B47",
+                      fontWeight: u.status === s ? 600 : 450,
+                    }}
+                  >
+                    {s}
+                  </button>
+                ))}
+              </div>
+            </Card>
+          );
+        })}
+        {sorted.length === 0 && (
+          <EmptyState icon="🛠" title="Пока пусто" hint="Заметил, чего не хватает в приложении — запиши сюда, пока не забыл." />
+        )}
+      </div>
+    </div>
+  );
+}
+
 function BrandBank() {
   return (
     <div className="flex flex-col gap-5 pb-24">
@@ -3251,6 +3416,7 @@ const TABS = [
 
   { id: "notes", label: "Заметки", icon: "🧠", group: "База знаний" },
   { id: "resources", label: "Ресурсы", icon: "🧰", group: "База знаний" },
+  { id: "upgrades", label: "Апгрейды", icon: "🛠", group: "База знаний" },
 ];
 
 const TAB_GROUPS = ["Обзор", "Контент", "Аудитория", "Бизнес", "База знаний"];
@@ -3426,6 +3592,7 @@ function BoneOSInner() {
         {tab === "finances" && <Finances />}
         {tab === "notes" && <StudyNotes />}
         {tab === "resources" && <Resources />}
+        {tab === "upgrades" && <Upgrades />}
         {tab === "brand" && <BrandBank />}
       </div>
 
