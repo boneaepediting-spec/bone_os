@@ -1,16 +1,13 @@
 /**
  * Storage-адаптер Bone OS — Supabase.
  *
- * Два режима, переключаются сами:
+ * Данные пишутся В ОБА места: облако (Supabase) и localStorage (кэш/страховка).
  *
- * 1. SUPABASE — если заданы VITE_SUPABASE_URL и VITE_SUPABASE_ANON_KEY.
- *    Данные в облаке, синк между телефоном и компом в реальном времени.
- *
- * 2. localStorage — если ключей нет. Ничего не ломается, просто
- *    данные живут только в этом браузере, без синка.
- *
- * В localStorage пишем ВСЕГДА — как мгновенный кэш и страховка,
- * если отвалится интернет.
+ * Защита от потери данных:
+ *  - Если облако настроено, но при старте не ответило (пауза/сеть) — мы НЕ
+ *    даём приложению затереть облачные данные локальными. Сохранение в облако
+ *    блокируется до тех пор, пока хотя бы одно успешное чтение не подтвердит связь.
+ *  - localStorage пишется всегда, поэтому данные не теряются даже офлайн.
  */
 
 import { createClient } from '@supabase/supabase-js';
@@ -24,14 +21,19 @@ export const supabase = isConfigured
   ? createClient(SUPABASE_URL, SUPABASE_ANON_KEY)
   : null;
 
-if (!isConfigured) {
-  console.info('Bone OS: ключи Supabase не заданы — работаю на localStorage.');
-}
-
-// Всё состояние — одна строка в одной таблице. Для одного пользователя
-// это проще и надёжнее, чем 18 отдельных таблиц.
 const ROW_ID = 'bone-os';
 const LOCAL_KEY = 'bone-os-state-v1';
+
+// Статус связи с облаком. Пока не подтверждён успешным чтением —
+// в облако не пишем, чтобы не затереть реальные данные.
+let cloudConfirmed = false;
+let cloudReachable = isConfigured; // оптимистично, уточнится при первом чтении
+
+export function getStorageStatus() {
+  if (!isConfigured) return 'local';        // облако вообще не настроено
+  if (!cloudReachable) return 'offline';    // настроено, но не отвечает
+  return 'cloud';                           // всё работает
+}
 
 export async function loadState() {
   if (supabase) {
@@ -43,37 +45,79 @@ export async function loadState() {
         .maybeSingle();
 
       if (error) {
-        console.error('Supabase load failed, беру localStorage:', error);
-      } else if (data) {
-        return data.state ?? loadLocal();
+        // База не ответила (пауза/сеть/права) — НЕ подтверждаем связь,
+        // сохранение в облако будет заблокировано, локальные данные не затрут облачные.
+        cloudReachable = false;
+        console.error('Supabase недоступна при загрузке — работаю из localStorage, в облако пока не пишу:', error);
+        return loadLocal();
       }
+
+      // Связь есть
+      cloudConfirmed = true;
+      cloudReachable = true;
+
+      if (data && data.state) return data.state;
+      // Строки нет — первый запуск. Берём локальное, если есть.
+      return loadLocal();
     } catch (e) {
-      console.error('Supabase load failed:', e);
+      cloudReachable = false;
+      console.error('Supabase недоступна (исключение):', e);
+      return loadLocal();
     }
   }
   return loadLocal();
 }
 
 export async function saveState(state) {
+  // localStorage — всегда
   saveLocal(state);
 
-  if (supabase) {
-    try {
-      const { error } = await supabase
-        .from('app_state')
-        .upsert({ id: ROW_ID, state, updated_at: new Date().toISOString() });
+  if (!supabase) return;
 
-      if (error) console.error('Supabase save failed (сохранено локально):', error);
-    } catch (e) {
-      console.error('Supabase save failed:', e);
+  // Не пишем в облако, пока не подтвердили связь успешным чтением.
+  // Иначе рискуем затереть реальные данные, если база просто "спала" на старте.
+  if (!cloudConfirmed) {
+    console.warn('Пропускаю запись в облако: связь ещё не подтверждена (данные сохранены локально).');
+    return;
+  }
+
+  try {
+    const { error } = await supabase
+      .from('app_state')
+      .upsert({ id: ROW_ID, state, updated_at: new Date().toISOString() });
+
+    if (error) {
+      cloudReachable = false;
+      console.error('Supabase save failed (сохранено локально):', error);
+    } else {
+      cloudReachable = true;
     }
+  } catch (e) {
+    cloudReachable = false;
+    console.error('Supabase save failed (исключение):', e);
   }
 }
 
 /**
- * Realtime-подписка: поменял с телефона — на компьютере обновится
- * само, без перезагрузки страницы. Возвращает функцию отписки.
+ * Повторная попытка «разбудить» облако — вызвать, когда захотим
+ * восстановить связь без перезагрузки страницы. Возвращает true при успехе.
  */
+export async function retryCloud() {
+  if (!supabase) return false;
+  try {
+    const { error } = await supabase.from('app_state').select('id').eq('id', ROW_ID).maybeSingle();
+    if (!error) {
+      cloudConfirmed = true;
+      cloudReachable = true;
+      return true;
+    }
+  } catch (e) {
+    // ignore
+  }
+  cloudReachable = false;
+  return false;
+}
+
 export function subscribeToState(onChange) {
   if (!supabase) return () => {};
 
@@ -83,7 +127,7 @@ export function subscribeToState(onChange) {
       'postgres_changes',
       { event: '*', schema: 'public', table: 'app_state', filter: `id=eq.${ROW_ID}` },
       (payload) => {
-        if (payload.new?.state) onChange(payload.new.state);
+        if (payload.new && payload.new.state) onChange(payload.new.state);
       }
     )
     .subscribe();
@@ -107,5 +151,3 @@ function saveLocal(state) {
     console.error('localStorage write failed:', e);
   }
 }
-
-export const storageMode = isConfigured ? 'supabase' : 'local';
