@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useState, useEffect, useRef } from "react";
 import CONFIG from "../config/brand";
-import { loadState, saveState, subscribeToState } from "../services/storage";
+import { loadState, saveState, subscribeToState, getStorageStatus, retryCloud } from "../services/storage";
 
 const seedContent = [
   { id: "c1", title: "Как я ушёл в монтаж без опыта", platform: "TikTok", pillarId: "bip", status: "Опубликовано", date: "2026-06-10", views: 8400, likes: 612 },
@@ -80,31 +80,6 @@ const seedProjects = [
   { id: "p51", client: "feraly", videoTitle: "sfx making", contact: "", region: "CIS", service: "sfx making", status: "Оплачено", deadline: "", payment: 150, currency: "USD", paid: true, footageLink: "", archived: true },
 ];
 
-const seedExpenses = [
-  { id: "e1", name: "chatgpt", category: "Софт/Плагины", frequency: "Monthly", price: 28.5, date: "" },
-  { id: "e2", name: "epidemic sound", category: "Софт/Плагины", frequency: "Yearly", price: 42.5, date: "" },
-  { id: "e3", name: "adobe", category: "Софт/Плагины", frequency: "Monthly", price: 22.79, date: "" },
-  { id: "e4", name: "gym", category: "Другое", frequency: "Monthly", price: 41.0, date: "" },
-  { id: "e5", name: "icloud", category: "Домены/Хостинг", frequency: "Monthly", price: 4.0, date: "" },
-  { id: "e6", name: "spotify", category: "Другое", frequency: "Monthly", price: 4.0, date: "" },
-  { id: "e7", name: "telegram premium", category: "Другое", frequency: "Yearly", price: 84.0, date: "" },
-  { id: "e8", name: "fitnesspal", category: "Другое", frequency: "Monthly", price: 10.0, date: "" },
-  { id: "e9", name: "seven", category: "Другое", frequency: "Yearly", price: 42.0, date: "" },
-  { id: "e10", name: "play", category: "Другое", frequency: "Monthly", price: 10.0, date: "" },
-  { id: "e11", name: "bag", category: "Техника", frequency: "One-Time", price: 125.0, date: "2026-06-23" },
-  { id: "e12", name: "domain", category: "Домены/Хостинг", frequency: "One-Time", price: 7.0, date: "2026-06-22" },
-  { id: "e13", name: "games overcooked", category: "Другое", frequency: "One-Time", price: 15.0, date: "2026-06-22" },
-  { id: "e14", name: "runway", category: "Софт/Плагины", frequency: "One-Time", price: 15.0, date: "2026-06-08" },
-  { id: "e15", name: "курс чика", category: "Обучение", frequency: "One-Time", price: 70.0, date: "2026-06-08" },
-  { id: "e16", name: "sigma 30mm", category: "Техника", frequency: "One-Time", price: 250.0, date: "2026-05-20" },
-  { id: "e17", name: "nika", category: "Другое", frequency: "One-Time", price: 27.0, date: "2026-05-08" },
-  { id: "e18", name: "tamron 17-70", category: "Техника", frequency: "One-Time", price: 554.26, date: "2026-05-01" },
-  { id: "e19", name: "kling", category: "Софт/Плагины", frequency: "One-Time", price: 13.0, date: "2026-04-14" },
-  { id: "e20", name: "autocut", category: "Софт/Плагины", frequency: "One-Time", price: 20.0, date: "2026-04-01" },
-  { id: "e21", name: "gfx drive", category: "Софт/Плагины", frequency: "One-Time", price: 7.0, date: "2026-03-26" },
-  { id: "e22", name: "bonepacks.com domain", category: "Домены/Хостинг", frequency: "One-Time", price: 11.0, date: "2026-03-01" },
-];
-
 const seedInspiration = [
   { id: "insp1", title: "Premiere Pro gaussian blur layering", tags: ["vfx"], link: "https://x.com/vfx", note: "" },
   { id: "insp2", title: "IRL subtitles introducing character", tags: ["subs", "vfx"], link: "https://youtu.be/ueJ?t=463", note: "Субтитры как часть сцены, не оверлей" },
@@ -150,10 +125,6 @@ const seedRetention = [
   { id: "ret1", contentTitle: "3 ошибки в цветокоре новичков", reason: "Слабый хук — начал с теории, а не с примера", date: "2026-06-21" },
 ];
 
-const seedInvoices = [
-  { id: "inv1", projectId: "p1", amount: 150, currency: "USD", status: "Отправлен", date: "2026-06-23" },
-];
-
 const seedHabits = {};
 
 const seedOutreach = [
@@ -175,15 +146,14 @@ function StoreProvider({ children }) {
   const [footage, setFootage] = useState(seedFootage);
   const [insights, setInsights] = useState(seedInsights);
   const [retention, setRetention] = useState(seedRetention);
-  const [invoices, setInvoices] = useState(seedInvoices);
   const [habits, setHabits] = useState(seedHabits);
   const [outreach, setOutreach] = useState(seedOutreach);
-  const [expenses, setExpenses] = useState(seedExpenses);
   const [inspiration, setInspiration] = useState(seedInspiration);
   const [notes, setNotes] = useState(seedNotes);
   const [resources, setResources] = useState(seedResources);
 
   const [isLoaded, setIsLoaded] = useState(false);
+  const [storageStatus, setStorageStatus] = useState('cloud');
   const saveTimer = useRef(null);
   const applyingRemote = useRef(false);
 
@@ -200,10 +170,8 @@ function StoreProvider({ children }) {
     footage: [footage, setFootage],
     insights: [insights, setInsights],
     retention: [retention, setRetention],
-    invoices: [invoices, setInvoices],
     habits: [habits, setHabits],
     outreach: [outreach, setOutreach],
-    expenses: [expenses, setExpenses],
     inspiration: [inspiration, setInspiration],
     notes: [notes, setNotes],
     resources: [resources, setResources],
@@ -223,6 +191,7 @@ function StoreProvider({ children }) {
     loadState().then((saved) => {
       if (cancelled) return;
       if (saved) applySnapshot(saved);
+      setStorageStatus(getStorageStatus());
       setIsLoaded(true);
     });
     return () => { cancelled = true; };
@@ -246,13 +215,45 @@ function StoreProvider({ children }) {
       const snapshot = Object.fromEntries(
         Object.entries(fields).map(([k, [v]]) => [k, v])
       );
-      saveState(snapshot);
+      saveState(snapshot).then(() => setStorageStatus(getStorageStatus()));
     }, 800);
 
     return () => clearTimeout(saveTimer.current);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [content, weeks, audience, tgPosts, projects, ideas, reflections, trends, footage,
-      insights, retention, invoices, habits, outreach, expenses, inspiration, notes, resources, isLoaded]);
+      insights, retention, habits, outreach, inspiration, notes, resources, isLoaded]);
+
+  const reconnectStorage = async () => {
+    const ok = await retryCloud();
+    setStorageStatus(getStorageStatus());
+    return ok;
+  };
+
+  // Экспорт всех данных в файл — ручной бэкап
+  const exportData = () => {
+    const snapshot = Object.fromEntries(
+      Object.entries(fields).map(([k, [v]]) => [k, v])
+    );
+    const blob = new Blob([JSON.stringify(snapshot, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `bone-os-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  // Импорт данных из файла — восстановление из бэкапа
+  const importData = (jsonText) => {
+    try {
+      const parsed = JSON.parse(jsonText);
+      applySnapshot(parsed);
+      return true;
+    } catch (e) {
+      console.error("Импорт не удался:", e);
+      return false;
+    }
+  };
 
   const addContent = (item) =>
     setContent((prev) => [{ id: `c${Date.now()}`, ...item }, ...prev]);
@@ -315,9 +316,11 @@ function StoreProvider({ children }) {
       pillarId: idea.pillarId,
       status: CONFIG.statuses[0],
       date: new Date().toISOString().slice(0, 10),
+      sourceHook: idea.hook || "",
     });
     removeIdea(idea.id);
   };
+
 
   const addReflection = (note) =>
     setReflections((prev) => [{ id: `r${Date.now()}`, date: new Date().toISOString().slice(0, 10), note }, ...prev]);
@@ -360,15 +363,6 @@ function StoreProvider({ children }) {
   const removeRetention = (id) =>
     setRetention((prev) => prev.filter((r) => r.id !== id));
 
-  const addInvoice = (item) =>
-    setInvoices((prev) => [{ id: `inv${Date.now()}`, status: CONFIG.invoiceStatuses[0], ...item }, ...prev]);
-
-  const updateInvoice = (id, patch) =>
-    setInvoices((prev) => prev.map((i) => (i.id === id ? { ...i, ...patch } : i)));
-
-  const removeInvoice = (id) =>
-    setInvoices((prev) => prev.filter((i) => i.id !== id));
-
   const toggleHabit = (dateKey) =>
     setHabits((prev) => ({ ...prev, [dateKey]: !prev[dateKey] }));
 
@@ -396,12 +390,6 @@ function StoreProvider({ children }) {
     removeOutreach(lead.id);
   };
 
-  const addExpense = (item) =>
-    setExpenses((prev) => [{ id: `e${Date.now()}`, ...item }, ...prev]);
-  const updateExpense = (id, patch) =>
-    setExpenses((prev) => prev.map((e) => (e.id === id ? { ...e, ...patch } : e)));
-  const removeExpense = (id) =>
-    setExpenses((prev) => prev.filter((e) => e.id !== id));
 
   const addInspiration = (item) =>
     setInspiration((prev) => [{ id: `insp${Date.now()}`, tags: [], ...item }, ...prev]);
@@ -424,6 +412,54 @@ function StoreProvider({ children }) {
   const removeResource = (id) =>
     setResources((prev) => prev.filter((r) => r.id !== id));
 
+  /* ---- Связи между модулями ---- */
+
+  // Вдохновение → Идея (увидел приём, хочу применить)
+  const inspirationToIdea = (insp) => {
+    addIdea({
+      title: insp.title,
+      hook: insp.note || "",
+      pillarId: CONFIG.pillars.find((p) => p.id === "editing")?.id || CONFIG.pillars[0].id,
+      sourceLink: insp.link || "",
+    });
+  };
+
+  // Тренд → Идея
+  const trendToIdea = (trend) => {
+    addIdea({
+      title: trend.title,
+      hook: trend.note || "",
+      pillarId: CONFIG.pillars[0].id,
+    });
+    updateTrend(trend.id, { status: "В работе" });
+  };
+
+  // Заметка → Идея (конспект дал тему)
+  const noteToIdea = (note) => {
+    addIdea({
+      title: note.title,
+      hook: "",
+      pillarId: CONFIG.pillars.find((p) => p.id === "self")?.id || CONFIG.pillars[0].id,
+    });
+  };
+
+  // Отснятый материал → в Планер (пора монтировать)
+  const footageToContent = (f) => {
+    addContent({
+      title: f.title,
+      platform: CONFIG.platforms[0],
+      pillarId: CONFIG.pillars[0].id,
+      status: CONFIG.statuses[0],
+      date: new Date().toISOString().slice(0, 10),
+    });
+    updateFootage(f.id, { status: "В монтаже" });
+  };
+
+  // Контент → Retention-заметка (видео не зашло, разбираем)
+  const contentToRetention = (c, reason) => {
+    addRetention({ contentTitle: c.title, reason: reason || "" });
+  };
+
   const value = {
     content, addContent, addContentBatch, updateContent, removeContent,
     weeks, toggleWeekItem,
@@ -436,14 +472,15 @@ function StoreProvider({ children }) {
     footage, addFootage, updateFootage, removeFootage,
     insights, addInsight, removeInsight, promoteInsight,
     retention, addRetention, removeRetention,
-    invoices, addInvoice, updateInvoice, removeInvoice,
     habits, toggleHabit,
     outreach, addOutreach, updateOutreach, removeOutreach, convertToProject,
-    expenses, addExpense, updateExpense, removeExpense,
     inspiration, addInspiration, updateInspiration, removeInspiration,
     notes, addNote, updateNote, removeNote,
     resources, addResource, updateResource, removeResource,
     isLoaded,
+    storageStatus, reconnectStorage,
+    exportData, importData,
+    inspirationToIdea, trendToIdea, noteToIdea, footageToContent, contentToRetention,
   };
   return <StoreContext.Provider value={value}>{children}</StoreContext.Provider>;
 }
