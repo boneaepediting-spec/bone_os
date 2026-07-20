@@ -10,13 +10,6 @@ const seedContent = [
   { id: "c5", title: "Первый клиент Ethena Visuals — кейс", platform: "Telegram", pillarId: "bip", status: "Съёмка", date: "2026-06-23" },
 ];
 
-function getWeekKey(date = new Date()) {
-  const d = new Date(date);
-  const onejan = new Date(d.getFullYear(), 0, 1);
-  const week = Math.ceil((((d - onejan) / 86400000) + onejan.getDay() + 1) / 7);
-  return `${d.getFullYear()}-W${week}`;
-}
-
 const seedAudience = [
   { id: "a1", date: "2026-06-18", tt: 1100, tg: 700, yt: 76, ig: 54 },
 ];
