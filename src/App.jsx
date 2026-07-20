@@ -1094,7 +1094,16 @@ function startOfWeek(d = new Date()) {
   const day = date.getDay();
   const diff = day === 0 ? -6 : 1 - day;
   date.setDate(date.getDate() + diff);
+  date.setHours(0, 0, 0, 0);
   return date;
+}
+
+/* Ключ недели вида "2026-W29" — по нему хранятся отметки в weeks */
+function getWeekKey(date = new Date()) {
+  const d = new Date(date);
+  const onejan = new Date(d.getFullYear(), 0, 1);
+  const week = Math.ceil((((d - onejan) / 86400000) + onejan.getDay() + 1) / 7);
+  return `${d.getFullYear()}-W${week}`;
 }
 
 function WeeklySystem() {
@@ -3086,6 +3095,154 @@ function ColorSwatch({ color }) {
 /* ============================================================
    АПГРЕЙДЫ — идеи по улучшению самого приложения
    ============================================================ */
+/* ============================================================
+   ГАЙД — как пользоваться приложением
+   ============================================================ */
+const GUIDE_SECTIONS = [
+  {
+    id: "flow",
+    icon: "🔄",
+    title: "Как всё связано",
+    body: "Приложение — это конвейер. Идея проходит путь от мысли до опубликованного видео, и на каждом шаге есть кнопка, которая передаёт её дальше.",
+    steps: [
+      "Увидел приём у другого монтажёра → записал во Вдохновение",
+      "Нажал «Хочу применить» → тема улетела в Идеи",
+      "В Идеях придумал хук → нажал «В планер»",
+      "В Планере поставил дату и статус → снимаешь и монтируешь",
+      "Опубликовал → вписал просмотры прямо в карточку",
+      "Если не зашло → записал вывод в Retention (вкладка Цели)",
+    ],
+  },
+  {
+    id: "daily",
+    icon: "◉",
+    title: "Что делать каждый день",
+    body: "Открывай «Сегодня» — там видно, сколько дней до дедлайна, что в работе прямо сейчас и сколько заработано.",
+    steps: [
+      "Утром: глянул «Сегодня» — что горит",
+      "Появилась идея → сразу в «Идеи», не держи в голове",
+      "Отснял материал → занеси в Footage, чтобы не забыть, что уже лежит на диске",
+      "Вечером: отметь галочки в «Неделя»",
+    ],
+  },
+  {
+    id: "content",
+    icon: "▦",
+    title: "Планер — куда вписывать видео",
+    body: "Это главная вкладка для контента. Каждая карточка — одна единица контента: ролик, пост, сторис.",
+    steps: [
+      "«+ Контент» — создаёшь карточку: название, площадка, пилар, дата",
+      "Статусы: Идея → Сценарий → Съёмка → Монтаж → Опубликовано",
+      "Когда статус «Опубликовано» — появляются поля для просмотров и лайков, вписывай их туда",
+      "Три вида: Список (всё подряд), Неделя (по дням), Месяц (сетка с точками по пиларам)",
+      "Кнопка 🔗 Repurpose — одно видео размножается на несколько площадок сразу",
+    ],
+  },
+  {
+    id: "clients",
+    icon: "◆",
+    title: "Клиенты и деньги",
+    body: "Две вкладки внутри: Аутрич — кому пишешь, Проекты — с кем уже работаешь.",
+    steps: [
+      "Аутрич: заносишь канал, которому написал, ставишь статус «Отправил»",
+      "Ответили → кнопка «Согласились» переносит его в Проекты",
+      "В Проектах: название видео, сумма, дедлайн, ссылка на футаж",
+      "Оплатили → жми «Отметить оплату», сумма попадёт в Доходы",
+      "Вкладка Доходы показывает, сколько заработал и кто из клиентов принёс больше всех",
+    ],
+  },
+  {
+    id: "notes",
+    icon: "🧠",
+    title: "База знаний",
+    body: "Всё, что учишь и собираешь.",
+    steps: [
+      "Вдохновение — чужие приёмы со ссылкой на таймкод",
+      "Заметки — конспекты книг и видео, из них можно сделать тему для контента",
+      "Ресурсы — софт, плагины, книги",
+      "Апгрейды — что доработать в самом этом приложении",
+    ],
+  },
+  {
+    id: "data",
+    icon: "🔒",
+    title: "Данные и сохранность",
+    body: "Всё сохраняется автоматически через 1 секунду после изменения.",
+    steps: [
+      "Точка внизу меню: зелёная — всё в облаке, жёлтая или красная — есть проблема",
+      "Красная? Кликни по ней — приложение попробует переподключиться",
+      "Раз в неделю заходи в Brand Bank → «Скачать бэкап» — файл на компьютере это гарантия",
+      "Если данные пропали — Brand Bank → «Загрузить» и выбери файл бэкапа",
+    ],
+  },
+];
+
+function Guide() {
+  const [open, setOpen] = useState("flow");
+
+  return (
+    <div className="flex flex-col gap-4 pb-24">
+      <div className="px-1">
+        <h1 style={{ color: "#F0EEF5" }}>Как пользоваться</h1>
+        <p className="text-sm mt-1" style={{ color: "#9B93AB" }}>
+          Короткая инструкция по каждой части приложения
+        </p>
+      </div>
+
+      <div className="flex flex-col gap-2 px-1">
+        {GUIDE_SECTIONS.map((sec) => {
+          const isOpen = open === sec.id;
+          return (
+            <Card key={sec.id} className="overflow-hidden">
+              <button
+                onClick={() => setOpen(isOpen ? null : sec.id)}
+                className="w-full flex items-center gap-3 p-4 text-left"
+                style={{ background: "transparent" }}
+              >
+                <span style={{ fontSize: "18px" }}>{sec.icon}</span>
+                <span className="flex-1 text-sm font-medium" style={{ color: "#F0EEF5" }}>{sec.title}</span>
+                <span
+                  className="text-xs flex-shrink-0"
+                  style={{ color: "#635a75", transform: isOpen ? "rotate(180deg)" : "none", transition: "transform 0.2s ease" }}
+                >
+                  ▾
+                </span>
+              </button>
+
+              {isOpen && (
+                <div className="px-4 pb-4 flex flex-col gap-3" style={{ animation: "slideUp 0.2s ease" }}>
+                  <p className="text-xs" style={{ color: "#9B93AB", lineHeight: 1.6 }}>{sec.body}</p>
+                  <div className="flex flex-col gap-2">
+                    {sec.steps.map((step, i) => (
+                      <div key={i} className="flex gap-2.5 items-start">
+                        <span
+                          className="num text-[10px] flex-shrink-0 rounded-md flex items-center justify-center"
+                          style={{ color: "#9146FF", background: "#9146FF18", width: "18px", height: "18px", marginTop: "1px" }}
+                        >
+                          {i + 1}
+                        </span>
+                        <span className="text-xs flex-1" style={{ color: "#C9C2D6", lineHeight: 1.55 }}>{step}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </Card>
+          );
+        })}
+      </div>
+
+      <Card className="p-4 mx-1" style={{ borderColor: "#9146FF55" }}>
+        <div className="text-sm font-medium mb-1.5" style={{ color: "#F0EEF5" }}>Главное правило</div>
+        <p className="text-xs" style={{ color: "#9B93AB", lineHeight: 1.6 }}>
+          Не держи ничего в голове. Пришла мысль — записал в Идеи. Отснял — занёс в Footage.
+          Увидел крутой приём — во Вдохновение. Приложение само проведёт это дальше по цепочке.
+        </p>
+      </Card>
+    </div>
+  );
+}
+
 function Upgrades() {
   const { upgrades, addUpgrade, updateUpgrade, removeUpgrade } = useStore();
   const [showForm, setShowForm] = useState(false);
@@ -3417,6 +3574,7 @@ const TABS = [
   { id: "notes", label: "Заметки", icon: "🧠", group: "База знаний" },
   { id: "resources", label: "Ресурсы", icon: "🧰", group: "База знаний" },
   { id: "upgrades", label: "Апгрейды", icon: "🛠", group: "База знаний" },
+  { id: "guide", label: "Как пользоваться", icon: "?", group: "База знаний" },
 ];
 
 const TAB_GROUPS = ["Обзор", "Контент", "Аудитория", "Бизнес", "База знаний"];
@@ -3593,6 +3751,7 @@ function BoneOSInner() {
         {tab === "notes" && <StudyNotes />}
         {tab === "resources" && <Resources />}
         {tab === "upgrades" && <Upgrades />}
+        {tab === "guide" && <Guide />}
         {tab === "brand" && <BrandBank />}
       </div>
 
