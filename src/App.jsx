@@ -349,7 +349,8 @@ function Badge({ children, color = "#9B93AB", bg = "#2E1B47" }) {
    DASHBOARD
    ============================================================ */
 function Dashboard() {
-  const { content, projects } = useStore();
+  const { content, projects, audience, audienceGoals } = useStore();
+  const latestAudience = [...audience].sort((a, b) => new Date(a.date) - new Date(b.date)).slice(-1)[0] || { tt: 0, tg: 0, yt: 0, ig: 0 };
   const published = content.filter((c) => c.status === "Опубликовано").length;
   const daysLeft = daysUntil(CONFIG.brand.deadline);
 
@@ -378,23 +379,30 @@ function Dashboard() {
         </div>
       </div>
 
-      {/* KPI cards */}
+      {/* Метрики роста — живые данные */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3 px-1">
-        {CONFIG.kpis.map((k) => (
-          <Card key={k.id} className="p-3">
-            <div className="flex justify-between items-baseline mb-2">
-              <span className="text-sm font-medium" style={{ color: "#EDEDEF" }}>{k.label}</span>
-            </div>
-            <div className="num text-base mb-2" style={{ color: "#EDEDEF" }}>
-              {k.current}{k.target ? <span style={{ color: "#5A5A5F" }}> / {k.target}</span> : ""}
-            </div>
-            {k.target ? (
-              <ProgressBar value={k.current} max={k.target} />
-            ) : (
-              <div className="text-xs" style={{ color: "#5A5A5F" }}>без цели</div>
-            )}
-          </Card>
-        ))}
+        {[
+          { key: "tg", label: "Telegram", color: "#9146FF" },
+          { key: "ig", label: "Instagram", color: "#5FA86E" },
+          { key: "tt", label: "TikTok", color: "#6E9CD9" },
+          { key: "yt", label: "YouTube", color: "#B07FD9" },
+        ].map((p) => {
+          const val = Number(latestAudience[p.key]) || 0;
+          const goal = audienceGoals[p.key];
+          return (
+            <Card key={p.key} className="p-3">
+              <div className="text-sm mb-2" style={{ color: "#9B93AB" }}>{p.label}</div>
+              <div className="num text-base mb-2" style={{ color: "#F0EEF5" }}>
+                {val.toLocaleString()}{goal ? <span style={{ color: "#635a75" }}> / {goal.toLocaleString()}</span> : ""}
+              </div>
+              {goal ? (
+                <ProgressBar value={val} max={goal} color={p.color} />
+              ) : (
+                <div className="text-xs" style={{ color: "#635a75" }}>без цели</div>
+              )}
+            </Card>
+          );
+        })}
       </div>
 
       {/* Доход — краткая сводка */}
@@ -703,8 +711,9 @@ function ContentCard({ c, updateContent, removeContent }) {
   );
 }
 
-function MonthCalendarView({ content }) {
+function MonthCalendarView({ content, updateContent, removeContent, addContent }) {
   const [monthOffset, setMonthOffset] = useState(0);
+  const [selectedDay, setSelectedDay] = useState(null);
   const base = new Date();
   const viewDate = new Date(base.getFullYear(), base.getMonth() + monthOffset, 1);
   const year = viewDate.getFullYear();
@@ -714,7 +723,7 @@ function MonthCalendarView({ content }) {
   const dayLabels = ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Нд"];
 
   const firstDay = new Date(year, month, 1);
-  const offset = (firstDay.getDay() + 6) % 7; // Пн = 0
+  const offset = (firstDay.getDay() + 6) % 7;
   const daysInMonth = new Date(year, month + 1, 0).getDate();
 
   const cells = [];
@@ -724,66 +733,117 @@ function MonthCalendarView({ content }) {
   const byDay = (date) => content.filter((c) => c.date === fmtDate(date));
   const todayStr = fmtDate(new Date());
 
+  const selectedItems = selectedDay ? byDay(new Date(selectedDay)) : [];
+
+  const monthTotal = content.filter((c) => {
+    const d = new Date(c.date);
+    return d.getFullYear() === year && d.getMonth() === month;
+  }).length;
+
+  const addToDay = () => {
+    if (!selectedDay) return;
+    addContent({
+      title: "Новое видео",
+      platform: CONFIG.platforms[0],
+      pillarId: CONFIG.pillars[0].id,
+      status: CONFIG.statuses[0],
+      date: selectedDay,
+    });
+  };
+
   return (
     <div className="flex flex-col gap-3">
       <div className="flex items-center justify-between px-1">
-        <button onClick={() => setMonthOffset((m) => m - 1)} className="text-base px-3 py-1 rounded-lg" style={{ color: "#8A8A8F", background: "#1B0E2E", border: "1px solid #3A2459" }}>‹</button>
-        <span className="text-sm" style={{ color: "#EDEDEF", fontWeight: 600 }}>
-          {monthNames[month]} {year}
-        </span>
-        <button onClick={() => setMonthOffset((m) => m + 1)} className="text-base px-3 py-1 rounded-lg" style={{ color: "#8A8A8F", background: "#1B0E2E", border: "1px solid #3A2459" }}>›</button>
+        <button onClick={() => setMonthOffset((m) => m - 1)} className="text-base px-3 py-1.5 rounded-lg" style={{ color: "#9B93AB", background: "#17092A", border: "1px solid #2E1B47" }}>‹</button>
+        <div className="flex flex-col items-center">
+          <span className="text-sm" style={{ color: "#F0EEF5", fontWeight: 600 }}>{monthNames[month]} {year}</span>
+          <span className="num text-[10px]" style={{ color: "#635a75" }}>{monthTotal} видео</span>
+        </div>
+        <button onClick={() => setMonthOffset((m) => m + 1)} className="text-base px-3 py-1.5 rounded-lg" style={{ color: "#9B93AB", background: "#17092A", border: "1px solid #2E1B47" }}>›</button>
       </div>
 
       <div className="grid grid-cols-7 gap-1 px-1">
         {dayLabels.map((l) => (
-          <div key={l} className="text-center text-xs py-1" style={{ color: "#5A5A5F" }}>{l}</div>
+          <div key={l} className="text-center text-[10px] py-1" style={{ color: "#635a75" }}>{l}</div>
         ))}
         {cells.map((d, idx) => {
           if (!d) return <div key={`e${idx}`} />;
           const items = byDay(d);
-          const isToday = fmtDate(d) === todayStr;
+          const dstr = fmtDate(d);
+          const isToday = dstr === todayStr;
+          const isSelected = dstr === selectedDay;
           return (
-            <div
+            <button
               key={idx}
-              className="rounded-lg p-1 flex flex-col gap-0.5"
+              onClick={() => setSelectedDay(isSelected ? null : dstr)}
+              className="rounded-lg p-1 flex flex-col gap-0.5 items-stretch"
               style={{
-                minHeight: "58px",
-                background: isToday ? "#9146FF15" : "#1B0E2E",
-                border: `1px solid ${isToday ? "#9146FF" : "#3A2459"}`,
+                minHeight: "52px",
+                background: isSelected ? "#9146FF" : isToday ? "#9146FF20" : "#17092A",
+                border: `1px solid ${isSelected ? "#9146FF" : isToday ? "#9146FF" : "#2E1B47"}`,
               }}
             >
-              <span className="text-xs" style={{ color: isToday ? "#9146FF" : "#8A8A8F", fontWeight: isToday ? 600 : 400 }}>
+              <span className="num text-[11px] text-left" style={{ color: isSelected ? "#0F0518" : isToday ? "#9146FF" : "#9B93AB", fontWeight: isToday || isSelected ? 600 : 400 }}>
                 {d.getDate()}
               </span>
-              <div className="flex flex-wrap gap-0.5">
-                {items.slice(0, 4).map((c) => {
+              <div className="flex flex-col gap-0.5">
+                {items.slice(0, 2).map((c) => {
                   const p = pillarById(c.pillarId);
                   return (
-                    <span
-                      key={c.id}
-                      title={`${c.title} · ${c.platform}`}
-                      className="rounded-full"
-                      style={{ width: "6px", height: "6px", background: p?.color || "#5A5A5F" }}
-                    />
+                    <div key={c.id} className="rounded-sm px-1 truncate" style={{ background: isSelected ? "#0F051840" : `${p?.color || "#635a75"}30`, fontSize: "7px", color: isSelected ? "#0F0518" : "#C9C2D6", lineHeight: 1.4 }}>
+                      {c.title}
+                    </div>
                   );
                 })}
-                {items.length > 4 && (
-                  <span className="text-[9px]" style={{ color: "#5A5A5F" }}>+{items.length - 4}</span>
+                {items.length > 2 && (
+                  <span className="text-[7px] px-1" style={{ color: isSelected ? "#0F0518" : "#635a75" }}>+{items.length - 2}</span>
                 )}
               </div>
-            </div>
+            </button>
           );
         })}
       </div>
 
+      {/* Легенда пиларов */}
       <div className="flex gap-3 flex-wrap px-1 pt-1">
         {CONFIG.pillars.map((p) => (
           <div key={p.id} className="flex items-center gap-1.5">
             <span className="rounded-full" style={{ width: "6px", height: "6px", background: p.color }} />
-            <span className="text-xs" style={{ color: "#5A5A5F" }}>{p.name}</span>
+            <span className="text-[10px]" style={{ color: "#635a75" }}>{p.name}</span>
           </div>
         ))}
       </div>
+
+      {/* Детали выбранного дня */}
+      {selectedDay && (
+        <Card className="p-4 mx-1 mt-1" style={{ animation: "slideUp 0.2s ease" }}>
+          <div className="flex items-center justify-between mb-3">
+            <span className="text-sm font-medium" style={{ color: "#F0EEF5" }}>
+              {new Date(selectedDay).getDate()} {monthNames[new Date(selectedDay).getMonth()].toLowerCase()}
+            </span>
+            <button onClick={addToDay} className="text-xs px-2.5 py-1.5 rounded-lg font-medium" style={{ background: "#9146FF", color: "#0F0518" }}>
+              + Видео
+            </button>
+          </div>
+          {selectedItems.length === 0 ? (
+            <p className="text-xs" style={{ color: "#635a75" }}>Ничего не запланировано. Нажми «+ Видео».</p>
+          ) : (
+            <div className="flex flex-col gap-2">
+              {selectedItems.map((c) => {
+                const p = pillarById(c.pillarId);
+                return (
+                  <div key={c.id} className="flex items-center gap-2 p-2 rounded-lg" style={{ background: "#0F0518" }}>
+                    <span className="rounded-full flex-shrink-0" style={{ width: "8px", height: "8px", background: p?.color || "#635a75" }} />
+                    <EditableTitle value={c.title} onSave={(v) => updateContent(c.id, { title: v })} className="text-xs flex-1" style={{ color: "#F0EEF5" }} />
+                    <Badge>{c.platform}</Badge>
+                    <DeleteButton onDelete={() => removeContent(c.id)} itemName="это видео" />
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </Card>
+      )}
     </div>
   );
 }
@@ -1040,7 +1100,7 @@ function ContentPlanner() {
       </div>
 
       {view === "month" ? (
-        <MonthCalendarView content={content} />
+        <MonthCalendarView content={content} updateContent={updateContent} removeContent={removeContent} addContent={addContent} />
       ) : view === "calendar" ? (
         <CalendarView content={content} updateContent={updateContent} removeContent={removeContent} />
       ) : (
@@ -1216,29 +1276,37 @@ function WeeklySystem() {
    AUDIENCE TRACKER
    ============================================================ */
 function AudienceTracker() {
-  const { audience, addAudienceEntry } = useStore();
+  const { audience, addAudienceEntry, updateAudienceEntry, removeAudienceEntry, audienceGoals, setAudienceGoal } = useStore();
   const [showForm, setShowForm] = useState(false);
+  const [editGoals, setEditGoals] = useState(false);
   const today = new Date().toISOString().slice(0, 10);
   const [form, setForm] = useState({ date: today, tt: "", tg: "", yt: "", ig: "" });
 
-  const latest = audience[audience.length - 1] || { tt: 0, tg: 0, yt: 0, ig: 0 };
+  const sorted = [...audience].sort((a, b) => new Date(a.date) - new Date(b.date));
+  const latest = sorted[sorted.length - 1] || { tt: 0, tg: 0, yt: 0, ig: 0 };
+  const prev = sorted[sorted.length - 2] || latest;
+
   const platformKeys = [
-    { key: "tg", label: "Telegram", color: "#9146FF", target: 1000 },
-    { key: "ig", label: "Instagram", color: "#5FA86E", target: 1000 },
-    { key: "tt", label: "TikTok", color: "#6E9CD9", target: null },
-    { key: "yt", label: "YouTube", color: "#B07FD9", target: null },
+    { key: "tg", label: "Telegram", color: "#9146FF" },
+    { key: "ig", label: "Instagram", color: "#5FA86E" },
+    { key: "tt", label: "TikTok", color: "#6E9CD9" },
+    { key: "yt", label: "YouTube", color: "#B07FD9" },
   ];
 
-  const maxVal = Math.max(...audience.flatMap((a) => [a.tt, a.tg, a.yt, a.ig].map(Number)), 1000, 1);
-
   const submit = () => {
-    addAudienceEntry({
-      date: form.date,
-      tt: Number(form.tt) || latest.tt,
-      tg: Number(form.tg) || latest.tg,
-      yt: Number(form.yt) || latest.yt,
-      ig: Number(form.ig) || latest.ig,
-    });
+    // Если запись с этой датой уже есть — обновляем её, иначе добавляем
+    const existing = audience.find((a) => a.date === form.date);
+    const payload = {
+      tt: form.tt === "" ? latest.tt : Number(form.tt),
+      tg: form.tg === "" ? latest.tg : Number(form.tg),
+      yt: form.yt === "" ? latest.yt : Number(form.yt),
+      ig: form.ig === "" ? latest.ig : Number(form.ig),
+    };
+    if (existing) {
+      updateAudienceEntry(existing.id, payload);
+    } else {
+      addAudienceEntry({ date: form.date, ...payload });
+    }
     setForm({ date: today, tt: "", tg: "", yt: "", ig: "" });
     setShowForm(false);
   };
@@ -1246,73 +1314,147 @@ function AudienceTracker() {
   return (
     <div className="flex flex-col gap-4 pb-24">
       <div className="flex items-center justify-between px-1">
-        <h1 className="text-xl font-semibold" style={{ color: "#EDEDEF" }}>
-          Аудитория
-        </h1>
+        <h1 style={{ color: "#F0EEF5" }}>Рост</h1>
         <button
           onClick={() => setShowForm((s) => !s)}
           className="text-sm px-3 py-1.5 rounded-lg font-medium"
           style={{ background: "#9146FF", color: "#0F0518" }}
         >
-          {showForm ? "Закрыть" : "+ Запись"}
+          {showForm ? "Закрыть" : "+ Обновить цифры"}
         </button>
       </div>
 
       {showForm && (
         <Card className="p-4 mx-1 flex flex-col gap-3">
+          <p className="text-xs" style={{ color: "#635a75" }}>
+            Впиши текущее число подписчиков. Пустые поля останутся как были.
+          </p>
           <input
             type="date"
             value={form.date}
             onChange={(e) => setForm({ ...form, date: e.target.value })}
-            className="px-3 py-2 rounded-lg text-sm outline-none"
-            style={{ background: "#0F0518", border: "1px solid #3A2459", color: "#EDEDEF" }}
+            className="px-3 py-2.5 rounded-xl text-sm outline-none"
+            style={{ background: "#0F0518", border: "1px solid #2E1B47", color: "#F0EEF5" }}
           />
           <div className="grid grid-cols-2 gap-2">
             {platformKeys.map((p) => (
-              <input
-                key={p.key}
-                type="number"
-                placeholder={`${p.label} (${latest[p.key]})`}
-                value={form[p.key]}
-                onChange={(e) => setForm({ ...form, [p.key]: e.target.value })}
-                className="px-3 py-2 rounded-lg text-sm outline-none"
-                style={{ background: "#0F0518", border: "1px solid #3A2459", color: "#EDEDEF" }}
-              />
+              <div key={p.key} className="flex flex-col gap-1">
+                <label className="text-[10px] px-1" style={{ color: p.color }}>{p.label}</label>
+                <input
+                  type="number"
+                  inputMode="numeric"
+                  placeholder={`${latest[p.key] || 0}`}
+                  value={form[p.key]}
+                  onChange={(e) => setForm({ ...form, [p.key]: e.target.value })}
+                  className="px-3 py-2.5 rounded-xl text-sm outline-none num"
+                  style={{ background: "#0F0518", border: "1px solid #2E1B47", color: "#F0EEF5" }}
+                />
+              </div>
             ))}
           </div>
-          <button
-            onClick={submit}
-            className="text-sm px-3 py-2 rounded-lg font-medium mt-1"
-            style={{ background: "#5FA86E", color: "#0F0518" }}
-          >
+          <button onClick={submit} className="text-sm px-3 py-2.5 rounded-xl font-medium" style={{ background: "#5FA86E", color: "#0F0518" }}>
             Сохранить
           </button>
         </Card>
       )}
 
-      <div className="flex flex-col gap-3 px-1">
-        {platformKeys.map((p) => (
-          <Card key={p.key} className="p-4">
-            <div className="flex justify-between items-baseline mb-2">
-              <span className="text-sm font-medium" style={{ color: "#EDEDEF" }}>{p.label}</span>
-              <span className="num text-sm" style={{ color: p.color }}>{latest[p.key]}</span>
-            </div>
-            <div className="flex items-end gap-1 h-12">
-              {audience.map((a, idx) => {
-                const h = Math.max(4, Math.round((Number(a[p.key]) / maxVal) * 48));
-                return (
-                  <div
-                    key={a.id}
-                    className="flex-1 rounded-sm"
-                    style={{ height: `${h}px`, background: p.color, opacity: idx === audience.length - 1 ? 1 : 0.4 }}
-                    title={`${a.date}: ${a[p.key]}`}
-                  />
-                );
-              })}
-            </div>
-          </Card>
-        ))}
+      {/* Карточки платформ с приростом */}
+      <div className="grid grid-cols-2 gap-2 px-1">
+        {platformKeys.map((p) => {
+          const val = Number(latest[p.key]) || 0;
+          const delta = val - (Number(prev[p.key]) || 0);
+          const goal = audienceGoals[p.key];
+          const pct = goal ? Math.min(100, Math.round((val / goal) * 100)) : null;
+          return (
+            <Card key={p.key} className="p-4">
+              <div className="text-sm mb-1" style={{ color: "#9B93AB" }}>{p.label}</div>
+              <div className="flex items-baseline gap-2">
+                <span className="num text-2xl" style={{ color: "#F0EEF5" }}>{val.toLocaleString()}</span>
+                {delta !== 0 && (
+                  <span className="num text-xs" style={{ color: delta > 0 ? "#5FA86E" : "#E06B6B" }}>
+                    {delta > 0 ? "+" : ""}{delta}
+                  </span>
+                )}
+              </div>
+              {goal ? (
+                <>
+                  <div className="num text-[11px] mt-1" style={{ color: "#635a75" }}>цель {goal.toLocaleString()} · {pct}%</div>
+                  <div className="w-full h-1.5 rounded-full overflow-hidden mt-1.5" style={{ background: "#2E1B47" }}>
+                    <div className="h-full rounded-full" style={{ width: `${pct}%`, background: p.color }} />
+                  </div>
+                </>
+              ) : (
+                <div className="text-[11px] mt-1" style={{ color: "#635a75" }}>без цели</div>
+              )}
+            </Card>
+          );
+        })}
       </div>
+
+      {/* Настройка целей */}
+      <div className="px-1">
+        <button
+          onClick={() => setEditGoals((s) => !s)}
+          className="text-xs px-3 py-2 rounded-lg w-full"
+          style={{ background: "#17092A", color: "#9146FF", border: "1px solid #2E1B47" }}
+        >
+          {editGoals ? "Скрыть цели" : "⚙ Настроить цели подписчиков"}
+        </button>
+      </div>
+      {editGoals && (
+        <Card className="p-4 mx-1 flex flex-col gap-3">
+          {platformKeys.map((p) => (
+            <div key={p.key} className="flex items-center justify-between gap-3">
+              <span className="text-sm" style={{ color: p.color }}>{p.label}</span>
+              <input
+                type="number"
+                inputMode="numeric"
+                placeholder="без цели"
+                value={audienceGoals[p.key] ?? ""}
+                onChange={(e) => setAudienceGoal(p.key, e.target.value)}
+                className="px-3 py-2 rounded-lg text-sm outline-none num w-32 text-right"
+                style={{ background: "#0F0518", border: "1px solid #2E1B47", color: "#F0EEF5" }}
+              />
+            </div>
+          ))}
+          <p className="text-[10px]" style={{ color: "#635a75" }}>Оставь пустым, чтобы убрать цель для платформы.</p>
+        </Card>
+      )}
+
+      {/* История записей — редактируемая */}
+      {sorted.length > 0 && (
+        <div className="px-1">
+          <div className="text-sm font-medium mb-2 mt-1" style={{ color: "#F0EEF5" }}>История</div>
+          <div className="flex flex-col gap-2">
+            {[...sorted].reverse().map((a) => (
+              <Card key={a.id} className="p-3">
+                <div className="flex justify-between items-center gap-2">
+                  <span className="num text-xs" style={{ color: "#9B93AB" }}>{a.date}</span>
+                  <DeleteButton onDelete={() => removeAudienceEntry(a.id)} itemName="эту запись" />
+                </div>
+                <div className="grid grid-cols-4 gap-2 mt-2">
+                  {platformKeys.map((p) => (
+                    <div key={p.key} className="flex flex-col">
+                      <span className="text-[9px]" style={{ color: p.color }}>{p.label.slice(0, 2).toUpperCase()}</span>
+                      <input
+                        type="number"
+                        value={a[p.key] ?? 0}
+                        onChange={(e) => updateAudienceEntry(a.id, { [p.key]: Number(e.target.value) || 0 })}
+                        className="num text-sm bg-transparent outline-none w-full"
+                        style={{ color: "#F0EEF5", border: "none", padding: 0 }}
+                      />
+                    </div>
+                  ))}
+                </div>
+              </Card>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {sorted.length === 0 && (
+        <EmptyState icon="↗" title="Нет данных" hint="Нажми «Обновить цифры» и впиши текущее число подписчиков." />
+      )}
     </div>
   );
 }
@@ -2455,7 +2597,7 @@ function CommentInsights() {
    GOALS & REFLECTION
    ============================================================ */
 function GoalsReflection() {
-  const { reflections, addReflection, removeReflection, content, audience, retention, addRetention, removeRetention } = useStore();
+  const { reflections, addReflection, removeReflection, content, audience, audienceGoals, retention, addRetention, removeRetention } = useStore();
   const [note, setNote] = useState("");
   const [showRetentionForm, setShowRetentionForm] = useState(false);
   const [retForm, setRetForm] = useState({ contentTitle: "", reason: "" });
@@ -2489,8 +2631,8 @@ function GoalsReflection() {
       <Card className="p-4 mx-1">
         <div className="text-sm font-medium mb-3" style={{ color: "#EDEDEF" }}>KPI лета</div>
         <div className="flex flex-col gap-2 text-xs">
-          <div className="flex justify-between"><span style={{ color: "#8A8A8F" }}>Telegram</span><span className="num" style={{ color: "#EDEDEF" }}>{latest.tg} / 1000</span></div>
-          <div className="flex justify-between"><span style={{ color: "#8A8A8F" }}>Instagram</span><span className="num" style={{ color: "#EDEDEF" }}>{latest.ig} / 1000</span></div>
+          <div className="flex justify-between"><span style={{ color: "#8A8A8F" }}>Telegram</span><span className="num" style={{ color: "#EDEDEF" }}>{latest.tg}{audienceGoals.tg ? ` / ${audienceGoals.tg}` : ""}</span></div>
+          <div className="flex justify-between"><span style={{ color: "#8A8A8F" }}>Instagram</span><span className="num" style={{ color: "#EDEDEF" }}>{latest.ig}{audienceGoals.ig ? ` / ${audienceGoals.ig}` : ""}</span></div>
           <div className="flex justify-between"><span style={{ color: "#8A8A8F" }}>Контент</span><span className="num" style={{ color: "#EDEDEF" }}>{published} / {CONFIG.contentGoal.min}–{CONFIG.contentGoal.max}</span></div>
         </div>
       </Card>
