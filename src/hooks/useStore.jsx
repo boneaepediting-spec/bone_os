@@ -79,12 +79,6 @@ const seedInspiration = [
   { id: "insp3", title: "Grand reveal — angel sounds", tags: ["comp", "sound"], link: "https://youtu.be/V0?t=928", note: "" },
 ];
 
-const seedNotes = [
-  { id: "n1", title: "How Editors Can Make BANK in 2023", source: "", body: "3 модели дохода:\n• Фриланс\n• Агентство\n• Продукты", date: "2026-06-01" },
-  { id: "n2", title: "Leila Hormozi — Leadership", source: "", body: "Ценности компании и внутренняя культура. Определи ценности до найма.", date: "2026-06-05" },
-  { id: "n3", title: "Competition is for Losers — Peter Thiel", source: "", body: "Capturing Value: бизнес создаёт X долларов ценности и захватывает Y% от X.", date: "2026-06-10" },
-];
-
 const seedUpgrades = [
   { id: "u1", title: "Автоподтягивание просмотров из TikTok", note: "Чтобы не вбивать вручную", priority: "want", status: "Идея", date: "2026-07-18" },
 ];
@@ -107,11 +101,6 @@ const seedReflections = [
 const seedTrends = [
   { id: "tr1", title: "Видео-серии 'часть 1/5' вместо разовых роликов", platform: "TikTok/YouTube", status: "В работе", note: "Лучше держит зрителя, можно делать про монтаж-советы" },
   { id: "tr2", title: "Длиннее ролики 60-90 сек на Shorts/Reels", platform: "YouTube/Instagram", status: "Замечено", note: "TikTok всё ещё любит короче, 15-30 сек" },
-];
-
-const seedFootage = [
-  { id: "f1", title: "Съёмка на крыше — Варшава, закат", tag: "B-roll", status: "Не разобрано", date: "2026-06-20", note: "Хороший свет, можно под lifestyle" },
-  { id: "f2", title: "Интервью с клиентом про кейс Ethena", tag: "Интервью", status: "В монтаже", date: "2026-06-22", note: "" },
 ];
 
 const seedInsights = [
@@ -140,16 +129,15 @@ function StoreProvider({ children }) {
   const [ideas, setIdeas] = useState(seedIdeas);
   const [reflections, setReflections] = useState(seedReflections);
   const [trends, setTrends] = useState(seedTrends);
-  const [footage, setFootage] = useState(seedFootage);
   const [insights, setInsights] = useState(seedInsights);
   const [retention, setRetention] = useState(seedRetention);
   const [habits, setHabits] = useState(seedHabits);
   const [outreach, setOutreach] = useState(seedOutreach);
   const [inspiration, setInspiration] = useState(seedInspiration);
-  const [notes, setNotes] = useState(seedNotes);
   const [resources, setResources] = useState(seedResources);
   const [upgrades, setUpgrades] = useState(seedUpgrades);
   const [audienceGoals, setAudienceGoals] = useState({ tg: 1000, ig: 1000, tt: null, yt: null });
+  const [contentGoals, setContentGoals] = useState({ videos: 30, views: 100000 });
 
   const [isLoaded, setIsLoaded] = useState(false);
   const [storageStatus, setStorageStatus] = useState('cloud');
@@ -166,16 +154,15 @@ function StoreProvider({ children }) {
     ideas: [ideas, setIdeas],
     reflections: [reflections, setReflections],
     trends: [trends, setTrends],
-    footage: [footage, setFootage],
     insights: [insights, setInsights],
     retention: [retention, setRetention],
     habits: [habits, setHabits],
     outreach: [outreach, setOutreach],
     inspiration: [inspiration, setInspiration],
-    notes: [notes, setNotes],
     resources: [resources, setResources],
     upgrades: [upgrades, setUpgrades],
     audienceGoals: [audienceGoals, setAudienceGoals],
+    contentGoals: [contentGoals, setContentGoals],
   };
 
   const applySnapshot = (snapshot) => {
@@ -183,7 +170,10 @@ function StoreProvider({ children }) {
     Object.entries(fields).forEach(([key, [, setter]]) => {
       if (snapshot[key] !== undefined) setter(snapshot[key]);
     });
-    setTimeout(() => (applyingRemote.current = false), 0);
+    // Держим флаг чуть дольше дебаунса сохранения (700мс), чтобы
+    // применение чужого снапшота не улетело обратно как наше изменение,
+    // но при этом собственные правки после этого окна сохранялись нормально.
+    setTimeout(() => { applyingRemote.current = false; }, 250);
   };
 
   // Загрузка при старте
@@ -206,29 +196,54 @@ function StoreProvider({ children }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Автосохранение с дебаунсом
+  // Автосохранение с дебаунсом.
+  // Флаг applyingRemote проверяем ВНУТРИ таймера, а не на входе:
+  // иначе изменение, совпавшее по времени с realtime-снапшотом, терялось бы.
   useEffect(() => {
     if (!isLoaded) return;
-    if (applyingRemote.current) return;
 
     if (saveTimer.current) clearTimeout(saveTimer.current);
     saveTimer.current = setTimeout(() => {
+      if (applyingRemote.current) return; // это эхо чужого изменения — не пишем обратно
       const snapshot = Object.fromEntries(
         Object.entries(fields).map(([k, [v]]) => [k, v])
       );
       saveState(snapshot).then(() => setStorageStatus(getStorageStatus()));
-    }, 800);
+    }, 700);
 
     return () => clearTimeout(saveTimer.current);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [content, weeks, audience, tgPosts, projects, ideas, reflections, trends, footage,
-      insights, retention, habits, outreach, inspiration, notes, resources, upgrades, audienceGoals, isLoaded]);
+  }, [content, weeks, audience, tgPosts, projects, ideas, reflections, trends,
+      insights, retention, habits, outreach, inspiration, resources, upgrades, audienceGoals, contentGoals, isLoaded]);
 
   const reconnectStorage = async () => {
     const ok = await retryCloud();
     setStorageStatus(getStorageStatus());
     return ok;
   };
+
+  // Принудительное сохранение, если пользователь закрывает вкладку или
+  // сворачивает приложение (на телефоне) в пределах окна дебаунса —
+  // иначе последнее изменение осталось бы только в памяти.
+  useEffect(() => {
+    const flush = () => {
+      if (!isLoaded || applyingRemote.current) return;
+      const snapshot = Object.fromEntries(
+        Object.entries(fields).map(([k, [v]]) => [k, v])
+      );
+      saveState(snapshot);
+    };
+    const onVisibility = () => { if (document.visibilityState === "hidden") flush(); };
+    window.addEventListener("beforeunload", flush);
+    window.addEventListener("pagehide", flush);
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      window.removeEventListener("beforeunload", flush);
+      window.removeEventListener("pagehide", flush);
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  });
 
   // Экспорт всех данных в файл — ручной бэкап
   const exportData = () => {
@@ -344,15 +359,6 @@ function StoreProvider({ children }) {
   const removeTrend = (id) =>
     setTrends((prev) => prev.filter((t) => t.id !== id));
 
-  const addFootage = (item) =>
-    setFootage((prev) => [{ id: `f${Date.now()}`, status: CONFIG.footageStatuses[0], ...item }, ...prev]);
-
-  const updateFootage = (id, patch) =>
-    setFootage((prev) => prev.map((f) => (f.id === id ? { ...f, ...patch } : f)));
-
-  const removeFootage = (id) =>
-    setFootage((prev) => prev.filter((f) => f.id !== id));
-
   const addInsight = (item) =>
     setInsights((prev) => [{ id: `in${Date.now()}`, date: new Date().toISOString().slice(0, 10), ...item }, ...prev]);
 
@@ -405,19 +411,15 @@ function StoreProvider({ children }) {
   const removeInspiration = (id) =>
     setInspiration((prev) => prev.filter((i) => i.id !== id));
 
-  const addNote = (item) =>
-    setNotes((prev) => [{ id: `n${Date.now()}`, date: new Date().toISOString().slice(0, 10), ...item }, ...prev]);
-  const updateNote = (id, patch) =>
-    setNotes((prev) => prev.map((n) => (n.id === id ? { ...n, ...patch } : n)));
-  const removeNote = (id) =>
-    setNotes((prev) => prev.filter((n) => n.id !== id));
-
   const addResource = (item) =>
     setResources((prev) => [{ id: `res${Date.now()}`, ...item }, ...prev]);
   const updateResource = (id, patch) =>
     setResources((prev) => prev.map((r) => (r.id === id ? { ...r, ...patch } : r)));
   const removeResource = (id) =>
     setResources((prev) => prev.filter((r) => r.id !== id));
+
+  const setContentGoal = (key, value) =>
+    setContentGoals((prev) => ({ ...prev, [key]: value === "" || value === null ? null : Number(value) }));
 
   const setAudienceGoal = (key, value) =>
     setAudienceGoals((prev) => ({ ...prev, [key]: value === "" || value === null ? null : Number(value) }));
@@ -451,27 +453,6 @@ function StoreProvider({ children }) {
     updateTrend(trend.id, { status: "В работе" });
   };
 
-  // Заметка → Идея (конспект дал тему)
-  const noteToIdea = (note) => {
-    addIdea({
-      title: note.title,
-      hook: "",
-      pillarId: CONFIG.pillars.find((p) => p.id === "self")?.id || CONFIG.pillars[0].id,
-    });
-  };
-
-  // Отснятый материал → в Планер (пора монтировать)
-  const footageToContent = (f) => {
-    addContent({
-      title: f.title,
-      platform: CONFIG.platforms[0],
-      pillarId: CONFIG.pillars[0].id,
-      status: CONFIG.statuses[0],
-      date: new Date().toISOString().slice(0, 10),
-    });
-    updateFootage(f.id, { status: "В монтаже" });
-  };
-
   // Контент → Retention-заметка (видео не зашло, разбираем)
   const contentToRetention = (c, reason) => {
     addRetention({ contentTitle: c.title, reason: reason || "" });
@@ -486,21 +467,20 @@ function StoreProvider({ children }) {
     ideas, addIdea, updateIdea, removeIdea, promoteIdea,
     reflections, addReflection, removeReflection,
     trends, addTrend, updateTrend, removeTrend,
-    footage, addFootage, updateFootage, removeFootage,
     insights, addInsight, removeInsight, promoteInsight,
     retention, addRetention, removeRetention,
     habits, toggleHabit,
     outreach, addOutreach, updateOutreach, removeOutreach, convertToProject,
     inspiration, addInspiration, updateInspiration, removeInspiration,
-    notes, addNote, updateNote, removeNote,
     resources, addResource, updateResource, removeResource,
     upgrades, addUpgrade, updateUpgrade, removeUpgrade,
     audienceGoals, setAudienceGoal,
+    contentGoals, setContentGoal,
     updateAudienceEntry, removeAudienceEntry,
     isLoaded,
     storageStatus, reconnectStorage,
     exportData, importData,
-    inspirationToIdea, trendToIdea, noteToIdea, footageToContent, contentToRetention,
+    inspirationToIdea, trendToIdea, contentToRetention,
   };
   return <StoreContext.Provider value={value}>{children}</StoreContext.Provider>;
 }
