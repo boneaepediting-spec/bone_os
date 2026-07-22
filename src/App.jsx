@@ -71,8 +71,10 @@ function ConfirmProvider({ children }) {
     });
 
   const close = (result) => {
-    if (dialog) dialog.onResolve(result);
-    setDialog(null);
+    setDialog((cur) => {
+      if (cur && cur.onResolve) cur.onResolve(result);
+      return null;
+    });
   };
 
   useEffect(() => {
@@ -155,22 +157,25 @@ function useConfirm() {
 /* Кнопка удаления с подтверждением — единая для всего приложения */
 function DeleteButton({ onDelete, itemName = "запись", className = "" }) {
   const confirm = useConfirm();
+  const [busy, setBusy] = useState(false);
   const handle = async (e) => {
     e.stopPropagation();
+    if (busy) return;
+    setBusy(true);
     const ok = await confirm({
       title: `Удалить ${itemName}?`,
       message: "Это действие нельзя отменить.",
     });
     if (ok) onDelete();
+    setBusy(false);
   };
   return (
     <button
       onClick={handle}
-      className={`text-xs flex-shrink-0 rounded-md transition-colors ${className}`}
-      style={{ color: "#5A5A5F", padding: "4px 6px" }}
-      onMouseEnter={(e) => (e.currentTarget.style.color = "#D96E6E")}
-      onMouseLeave={(e) => (e.currentTarget.style.color = "#5A5A5F")}
+      className={`flex-shrink-0 rounded-lg flex items-center justify-center ${className}`}
+      style={{ color: "#8A7BA0", width: "32px", height: "32px", fontSize: "15px", background: "transparent" }}
       title="Удалить"
+      aria-label="Удалить"
     >
       ✕
     </button>
@@ -349,7 +354,7 @@ function Badge({ children, color = "#9B93AB", bg = "#2E1B47" }) {
    DASHBOARD
    ============================================================ */
 function Dashboard() {
-  const { content, projects, audience, audienceGoals } = useStore();
+  const { content, projects, audience, audienceGoals, contentGoals } = useStore();
   const latestAudience = [...audience].sort((a, b) => new Date(a.date) - new Date(b.date)).slice(-1)[0] || { tt: 0, tg: 0, yt: 0, ig: 0 };
   const published = content.filter((c) => c.status === "Опубликовано").length;
   const daysLeft = daysUntil(CONFIG.brand.deadline);
@@ -430,20 +435,42 @@ function Dashboard() {
         );
       })()}
 
-      {/* Content goal */}
-      <Card className="p-4 mx-1">
-        <div className="flex justify-between items-baseline mb-2">
-          <span className="text-sm font-medium" style={{ color: "#EDEDEF" }}>Контент за лето</span>
-          <span className="num text-sm" style={{ color: "#8A8A8F" }}>
-            {published} / {CONFIG.contentGoal.min}–{CONFIG.contentGoal.max}
-          </span>
-        </div>
-        <ProgressBar value={published} max={CONFIG.contentGoal.max} color="#5FA86E" />
-      </Card>
+      {/* Цели контента — видео и просмотры */}
+      {(() => {
+        const publishedCount = content.filter((c) => c.status === "Опубликовано").length;
+        const totalViews = content.reduce((s, c) => s + (Number(c.views) || 0), 0);
+        const vGoal = contentGoals.videos || 0;
+        const viewGoal = contentGoals.views || 0;
+        return (
+          <Card className="p-4 mx-1">
+            <div className="text-sm font-medium mb-3" style={{ color: "#F0EEF5" }}>Цели контента</div>
+            <div className="flex flex-col gap-4">
+              <div>
+                <div className="flex justify-between items-baseline mb-1.5">
+                  <span className="text-xs" style={{ color: "#9B93AB" }}>Опубликовано видео</span>
+                  <span className="num text-sm" style={{ color: "#F0EEF5" }}>
+                    {publishedCount}{vGoal ? <span style={{ color: "#635a75" }}> / {vGoal}</span> : ""}
+                  </span>
+                </div>
+                {vGoal > 0 && <ProgressBar value={publishedCount} max={vGoal} color="#5FA86E" />}
+              </div>
+              <div>
+                <div className="flex justify-between items-baseline mb-1.5">
+                  <span className="text-xs" style={{ color: "#9B93AB" }}>Просмотры всего</span>
+                  <span className="num text-sm" style={{ color: "#F0EEF5" }}>
+                    {totalViews.toLocaleString()}{viewGoal ? <span style={{ color: "#635a75" }}> / {viewGoal.toLocaleString()}</span> : ""}
+                  </span>
+                </div>
+                {viewGoal > 0 && <ProgressBar value={totalViews} max={viewGoal} color="#9146FF" />}
+              </div>
+            </div>
+          </Card>
+        );
+      })()}
 
       {/* Pillar timeline-style distribution */}
       <Card className="p-4 mx-1">
-        <div className="text-sm font-medium mb-3" style={{ color: "#EDEDEF" }}>Баланс пиларов</div>
+        <div className="text-sm font-medium mb-3" style={{ color: "#EDEDEF" }}>Баланс категорий</div>
         <div className="flex w-full h-3 rounded-full overflow-hidden mb-3" style={{ background: "#3A2459" }}>
           {pillarCounts.map((p) => (
             <div
@@ -666,27 +693,51 @@ function ShotlistEditor({ item, updateContent }) {
 
 function ContentCard({ c, updateContent, removeContent }) {
   const p = pillarById(c.pillarId);
+  const isIdea = c.status === "Идея";
   return (
     <Card className="p-3">
       <div className="flex justify-between items-start gap-2">
-        <div className="flex flex-col gap-1 flex-1">
+        <div className="flex flex-col gap-1 flex-1 min-w-0">
           <div className="flex items-center gap-1.5">
             {c.parentId && <span title="Часть repurposing-группы" className="text-xs">🔗</span>}
+            {isIdea && <span className="text-xs">💡</span>}
             <EditableTitle
               value={c.title}
               onSave={(v) => updateContent(c.id, { title: v })}
               className="text-sm font-medium flex-1"
-              style={{ color: "#EDEDEF" }}
+              style={{ color: "#F0EEF5" }}
             />
           </div>
+          {c.hook && (
+            <EditableTitle
+              value={c.hook}
+              onSave={(v) => updateContent(c.id, { hook: v })}
+              className="text-xs italic"
+              style={{ color: "#9B93AB" }}
+            />
+          )}
           <div className="flex items-center gap-2 flex-wrap">
             <Badge>{c.platform}</Badge>
             <Badge color={p?.color}>{p?.name}</Badge>
-            <span className="text-xs num" style={{ color: "#5A5A5F" }}>{c.date}</span>
+            {c.date && <span className="text-xs num" style={{ color: "#635a75" }}>{c.date}</span>}
           </div>
         </div>
         <DeleteButton onDelete={() => removeContent(c.id)} itemName="этот контент" />
       </div>
+
+      {/* Идея без даты — быстро запланировать */}
+      {isIdea && !c.date && (
+        <div className="flex items-center gap-2 mt-2">
+          <input
+            type="date"
+            onChange={(e) => e.target.value && updateContent(c.id, { date: e.target.value, status: "Сценарий" })}
+            className="text-xs px-2 py-1.5 rounded-lg outline-none flex-1 num"
+            style={{ background: "#0F0518", border: "1px solid #2E1B47", color: "#9B93AB" }}
+          />
+          <span className="text-[10px]" style={{ color: "#635a75" }}>→ поставить в план</span>
+        </div>
+      )}
+
       <div className="flex gap-1.5 mt-2 overflow-x-auto">
         {CONFIG.statuses.map((s) => (
           <button
@@ -695,8 +746,8 @@ function ContentCard({ c, updateContent, removeContent }) {
             className="text-xs px-2 py-1 rounded-md whitespace-nowrap"
             style={{
               background: c.status === s ? "#9146FF" : "#0F0518",
-              color: c.status === s ? "#0F0518" : "#8A8A8F",
-              border: "1px solid #3A2459",
+              color: c.status === s ? "#0F0518" : "#9B93AB",
+              border: "1px solid #2E1B47",
             }}
           >
             {s}
@@ -804,7 +855,7 @@ function MonthCalendarView({ content, updateContent, removeContent, addContent }
         })}
       </div>
 
-      {/* Легенда пиларов */}
+      {/* Легенда категорий */}
       <div className="flex gap-3 flex-wrap px-1 pt-1">
         {CONFIG.pillars.map((p) => (
           <div key={p.id} className="flex items-center gap-1.5">
@@ -904,24 +955,48 @@ function CalendarView({ content, updateContent, removeContent }) {
 function ContentPlanner() {
   const { content, addContent, addContentBatch, updateContent, removeContent } = useStore();
   const [showForm, setShowForm] = useState(false);
+  const [showIdea, setShowIdea] = useState(false);
   const [showRepurpose, setShowRepurpose] = useState(false);
-  const [filterPillar, setFilterPillar] = useState("all");
+  const [filterStatus, setFilterStatus] = useState("all");
   const [view, setView] = useState("list");
   const [form, setForm] = useState({
-    title: "", platform: CONFIG.platforms[0], pillarId: CONFIG.pillars[0].id, status: CONFIG.statuses[0], date: "",
+    title: "", platform: CONFIG.platforms[0], pillarId: CONFIG.pillars[0].id, status: CONFIG.statuses[0], date: "", hook: "",
   });
+  const [ideaForm, setIdeaForm] = useState({ title: "", hook: "", pillarId: CONFIG.pillars[0].id });
   const [rpForm, setRpForm] = useState({
     title: "", pillarId: CONFIG.pillars[0].id, date: "", platforms: [],
   });
 
-  const filtered = filterPillar === "all" ? content : content.filter((c) => c.pillarId === filterPillar);
-  const sorted = [...filtered].sort((a, b) => new Date(a.date) - new Date(b.date));
+  const filtered = filterStatus === "all" ? content : content.filter((c) => c.status === filterStatus);
+  const sorted = [...filtered].sort((a, b) => {
+    // Идеи (без даты) — вниз, остальное по дате
+    if (!a.date && !b.date) return 0;
+    if (!a.date) return 1;
+    if (!b.date) return -1;
+    return new Date(a.date) - new Date(b.date);
+  });
+
+  const ideaCount = content.filter((c) => c.status === "Идея").length;
 
   const submit = () => {
     if (!form.title.trim() || !form.date) return;
     addContent(form);
-    setForm({ title: "", platform: CONFIG.platforms[0], pillarId: CONFIG.pillars[0].id, status: CONFIG.statuses[0], date: "" });
+    setForm({ title: "", platform: CONFIG.platforms[0], pillarId: CONFIG.pillars[0].id, status: CONFIG.statuses[0], date: "", hook: "" });
     setShowForm(false);
+  };
+
+  const submitIdea = () => {
+    if (!ideaForm.title.trim()) return;
+    addContent({
+      title: ideaForm.title,
+      hook: ideaForm.hook,
+      platform: CONFIG.platforms[0],
+      pillarId: ideaForm.pillarId,
+      status: "Идея",
+      date: "",
+    });
+    setIdeaForm({ title: "", hook: "", pillarId: CONFIG.pillars[0].id });
+    setShowIdea(false);
   };
 
   const togglePlatform = (pl) =>
@@ -948,26 +1023,58 @@ function ContentPlanner() {
   return (
     <div className="flex flex-col gap-4 pb-24">
       <div className="flex items-center justify-between px-1">
-        <h1 className="text-xl font-semibold" style={{ color: "#EDEDEF" }}>
-          Планировщик
-        </h1>
+        <h1 style={{ color: "#F0EEF5" }}>Контент</h1>
         <div className="flex gap-2">
           <button
-            onClick={() => { setShowRepurpose((s) => !s); setShowForm(false); }}
+            onClick={() => { setShowIdea((s) => !s); setShowForm(false); setShowRepurpose(false); }}
             className="text-sm px-3 py-1.5 rounded-lg font-medium"
-            style={{ background: "#1B0E2E", color: "#9146FF", border: "1px solid #9146FF" }}
+            style={{ background: "#17092A", color: "#9146FF", border: "1px solid #9146FF" }}
           >
-            🔗 Repurpose
+            💡 Идея
           </button>
           <button
-            onClick={() => { setShowForm((s) => !s); setShowRepurpose(false); }}
+            onClick={() => { setShowForm((s) => !s); setShowIdea(false); setShowRepurpose(false); }}
             className="text-sm px-3 py-1.5 rounded-lg font-medium"
             style={{ background: "#9146FF", color: "#0F0518" }}
           >
-            {showForm ? "Закрыть" : "+ Добавить"}
+            {showForm ? "Закрыть" : "+ Видео"}
           </button>
         </div>
       </div>
+      <p className="text-xs px-1" style={{ color: "#635a75" }}>
+        Всё в одном месте: от идеи до публикации. «Идея» — быстро записать мысль, «Видео» — с датой в план.
+      </p>
+
+      {showIdea && (
+        <Card className="p-4 mx-1 flex flex-col gap-3">
+          <input
+            autoFocus
+            placeholder="Идея видео"
+            value={ideaForm.title}
+            onChange={(e) => setIdeaForm({ ...ideaForm, title: e.target.value })}
+            className="px-3 py-2.5 rounded-xl text-sm outline-none"
+            style={{ background: "#0F0518", border: "1px solid #2E1B47", color: "#F0EEF5" }}
+          />
+          <input
+            placeholder="Хук / зацепка (необязательно)"
+            value={ideaForm.hook}
+            onChange={(e) => setIdeaForm({ ...ideaForm, hook: e.target.value })}
+            className="px-3 py-2.5 rounded-xl text-sm outline-none"
+            style={{ background: "#0F0518", border: "1px solid #2E1B47", color: "#F0EEF5" }}
+          />
+          <select
+            value={ideaForm.pillarId}
+            onChange={(e) => setIdeaForm({ ...ideaForm, pillarId: e.target.value })}
+            className="px-3 py-2.5 rounded-xl text-sm outline-none"
+            style={{ background: "#0F0518", border: "1px solid #2E1B47", color: "#F0EEF5" }}
+          >
+            {CONFIG.pillars.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+          </select>
+          <button onClick={submitIdea} className="text-sm px-3 py-2.5 rounded-xl font-medium" style={{ background: "#5FA86E", color: "#0F0518" }}>
+            Записать идею
+          </button>
+        </Card>
+      )}
 
       {showRepurpose && (
         <Card className="p-4 mx-1 flex flex-col gap-3">
@@ -1105,31 +1212,34 @@ function ContentPlanner() {
         <CalendarView content={content} updateContent={updateContent} removeContent={removeContent} />
       ) : (
         <>
-          {/* Pillar filter chips */}
+          {/* Фильтр по статусу */}
           <div className="flex gap-2 px-1 overflow-x-auto pb-1">
             <button
-              onClick={() => setFilterPillar("all")}
+              onClick={() => setFilterStatus("all")}
               className="text-xs px-3 py-1.5 rounded-full whitespace-nowrap"
               style={{
-                background: filterPillar === "all" ? "#9146FF" : "#3A2459",
-                color: filterPillar === "all" ? "#0F0518" : "#8A8A8F",
+                background: filterStatus === "all" ? "#9146FF" : "#2E1B47",
+                color: filterStatus === "all" ? "#0F0518" : "#9B93AB",
               }}
             >
-              Все
+              Все ({content.length})
             </button>
-            {CONFIG.pillars.map((p) => (
-              <button
-                key={p.id}
-                onClick={() => setFilterPillar(p.id)}
-                className="text-xs px-3 py-1.5 rounded-full whitespace-nowrap"
-                style={{
-                  background: filterPillar === p.id ? p.color : "#3A2459",
-                  color: filterPillar === p.id ? "#0F0518" : "#8A8A8F",
-                }}
-              >
-                {p.name}
-              </button>
-            ))}
+            {CONFIG.statuses.map((st) => {
+              const cnt = content.filter((c) => c.status === st).length;
+              return (
+                <button
+                  key={st}
+                  onClick={() => setFilterStatus(st)}
+                  className="text-xs px-3 py-1.5 rounded-full whitespace-nowrap"
+                  style={{
+                    background: filterStatus === st ? "#9146FF" : "#2E1B47",
+                    color: filterStatus === st ? "#0F0518" : "#9B93AB",
+                  }}
+                >
+                  {st === "Идея" ? "💡 " : ""}{st} ({cnt})
+                </button>
+              );
+            })}
           </div>
 
           <div className="flex flex-col gap-2 px-1">
@@ -1276,9 +1386,12 @@ function WeeklySystem() {
    AUDIENCE TRACKER
    ============================================================ */
 function AudienceTracker() {
-  const { audience, addAudienceEntry, updateAudienceEntry, removeAudienceEntry, audienceGoals, setAudienceGoal } = useStore();
+  const { audience, addAudienceEntry, updateAudienceEntry, removeAudienceEntry, audienceGoals, setAudienceGoal,
+          insights, addInsight, removeInsight, promoteInsight } = useStore();
   const [showForm, setShowForm] = useState(false);
   const [editGoals, setEditGoals] = useState(false);
+  const [showInsight, setShowInsight] = useState(false);
+  const [insightForm, setInsightForm] = useState({ text: "", tag: CONFIG.insightTags[0], source: "" });
   const today = new Date().toISOString().slice(0, 10);
   const [form, setForm] = useState({ date: today, tt: "", tg: "", yt: "", ig: "" });
 
@@ -1455,6 +1568,89 @@ function AudienceTracker() {
       {sorted.length === 0 && (
         <EmptyState icon="↗" title="Нет данных" hint="Нажми «Обновить цифры» и впиши текущее число подписчиков." />
       )}
+
+      {/* Инсайты аудитории — вопросы и реакции из комментов/DM */}
+      <div className="flex items-center justify-between px-1 mt-3">
+        <h2 className="text-lg font-semibold" style={{ color: "#F0EEF5" }}>Инсайты аудитории</h2>
+        <button
+          onClick={() => setShowInsight((s) => !s)}
+          className="text-sm px-3 py-1.5 rounded-lg font-medium"
+          style={{ background: "#9146FF", color: "#0F0518" }}
+        >
+          {showInsight ? "Закрыть" : "+ Инсайт"}
+        </button>
+      </div>
+      <p className="text-xs px-1 -mt-2" style={{ color: "#635a75" }}>
+        Вопросы и реакции из комментов и DM — источник тем для контента.
+      </p>
+
+      {showInsight && (
+        <Card className="p-4 mx-1 flex flex-col gap-3">
+          <textarea
+            placeholder="Что написали / спросили"
+            value={insightForm.text}
+            onChange={(e) => setInsightForm({ ...insightForm, text: e.target.value })}
+            rows={2}
+            className="px-3 py-2.5 rounded-xl text-sm outline-none resize-none"
+            style={{ background: "#0F0518", border: "1px solid #2E1B47", color: "#F0EEF5" }}
+          />
+          <div className="grid grid-cols-2 gap-2">
+            <select
+              value={insightForm.tag}
+              onChange={(e) => setInsightForm({ ...insightForm, tag: e.target.value })}
+              className="px-3 py-2.5 rounded-xl text-sm outline-none"
+              style={{ background: "#0F0518", border: "1px solid #2E1B47", color: "#F0EEF5" }}
+            >
+              {CONFIG.insightTags.map((t) => <option key={t}>{t}</option>)}
+            </select>
+            <input
+              placeholder="Платформа"
+              value={insightForm.source}
+              onChange={(e) => setInsightForm({ ...insightForm, source: e.target.value })}
+              className="px-3 py-2.5 rounded-xl text-sm outline-none"
+              style={{ background: "#0F0518", border: "1px solid #2E1B47", color: "#F0EEF5" }}
+            />
+          </div>
+          <button
+            onClick={() => {
+              if (!insightForm.text.trim()) return;
+              addInsight(insightForm);
+              setInsightForm({ text: "", tag: CONFIG.insightTags[0], source: "" });
+              setShowInsight(false);
+            }}
+            className="text-sm px-3 py-2.5 rounded-xl font-medium"
+            style={{ background: "#5FA86E", color: "#0F0518" }}
+          >
+            Сохранить
+          </button>
+        </Card>
+      )}
+
+      <div className="flex flex-col gap-2 px-1">
+        {insights.map((i) => (
+          <Card key={i.id} className="p-3">
+            <div className="flex justify-between items-start gap-2">
+              <div className="flex flex-col gap-1 flex-1 min-w-0">
+                <p className="text-sm" style={{ color: "#F0EEF5" }}>{i.text}</p>
+                <div className="flex items-center gap-2 flex-wrap">
+                  <Badge>{i.tag}</Badge>
+                  {i.source && <Badge>{i.source}</Badge>}
+                  <span className="text-xs num" style={{ color: "#635a75" }}>{i.date}</span>
+                </div>
+              </div>
+              <DeleteButton onDelete={() => removeInsight(i.id)} itemName="этот инсайт" />
+            </div>
+            {i.tag === "Идея для видео" && (
+              <div className="mt-2">
+                <LinkAction onClick={() => promoteInsight(i)}>✦ Сделать видео → в Контент</LinkAction>
+              </div>
+            )}
+          </Card>
+        ))}
+        {insights.length === 0 && (
+          <EmptyState icon="💬" title="Нет инсайтов" hint="Записывай, что спрашивает аудитория — это готовые темы." />
+        )}
+      </div>
     </div>
   );
 }
@@ -2121,125 +2317,6 @@ function ProjectsClients() {
 /* ============================================================
    IDEAS VAULT
    ============================================================ */
-function IdeasVault() {
-  const { ideas, addIdea, updateIdea, removeIdea, promoteIdea } = useStore();
-  const [showForm, setShowForm] = useState(false);
-  const [filterPillar, setFilterPillar] = useState("all");
-  const [form, setForm] = useState({ title: "", hook: "", pillarId: CONFIG.pillars[0].id });
-
-  const filtered = filterPillar === "all" ? ideas : ideas.filter((i) => i.pillarId === filterPillar);
-
-  const submit = () => {
-    if (!form.title.trim()) return;
-    addIdea(form);
-    setForm({ title: "", hook: "", pillarId: CONFIG.pillars[0].id });
-    setShowForm(false);
-  };
-
-  return (
-    <div className="flex flex-col gap-4 pb-24">
-      <div className="flex items-center justify-between px-1">
-        <h1 className="text-xl font-semibold" style={{ color: "#EDEDEF" }}>
-          Банк идей
-        </h1>
-        <button
-          onClick={() => setShowForm((s) => !s)}
-          className="text-sm px-3 py-1.5 rounded-lg font-medium"
-          style={{ background: "#9146FF", color: "#0F0518" }}
-        >
-          {showForm ? "Закрыть" : "+ Идея"}
-        </button>
-      </div>
-
-      {showForm && (
-        <Card className="p-4 mx-1 flex flex-col gap-3">
-          <input
-            placeholder="О чём видео"
-            value={form.title}
-            onChange={(e) => setForm({ ...form, title: e.target.value })}
-            className="px-3 py-2 rounded-lg text-sm outline-none"
-            style={{ background: "#0F0518", border: "1px solid #3A2459", color: "#EDEDEF" }}
-          />
-          <input
-            placeholder="Хук / первая фраза"
-            value={form.hook}
-            onChange={(e) => setForm({ ...form, hook: e.target.value })}
-            className="px-3 py-2 rounded-lg text-sm outline-none"
-            style={{ background: "#0F0518", border: "1px solid #3A2459", color: "#EDEDEF" }}
-          />
-          <select
-            value={form.pillarId}
-            onChange={(e) => setForm({ ...form, pillarId: e.target.value })}
-            className="px-3 py-2 rounded-lg text-sm outline-none"
-            style={{ background: "#0F0518", border: "1px solid #3A2459", color: "#EDEDEF" }}
-          >
-            {CONFIG.pillars.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-          </select>
-          <button
-            onClick={submit}
-            className="text-sm px-3 py-2 rounded-lg font-medium mt-1"
-            style={{ background: "#5FA86E", color: "#0F0518" }}
-          >
-            Сохранить
-          </button>
-        </Card>
-      )}
-
-      <div className="flex gap-2 px-1 overflow-x-auto pb-1">
-        <button
-          onClick={() => setFilterPillar("all")}
-          className="text-xs px-3 py-1.5 rounded-full whitespace-nowrap"
-          style={{ background: filterPillar === "all" ? "#9146FF" : "#3A2459", color: filterPillar === "all" ? "#0F0518" : "#8A8A8F" }}
-        >
-          Все
-        </button>
-        {CONFIG.pillars.map((p) => (
-          <button
-            key={p.id}
-            onClick={() => setFilterPillar(p.id)}
-            className="text-xs px-3 py-1.5 rounded-full whitespace-nowrap"
-            style={{ background: filterPillar === p.id ? p.color : "#3A2459", color: filterPillar === p.id ? "#0F0518" : "#8A8A8F" }}
-          >
-            {p.name}
-          </button>
-        ))}
-      </div>
-
-      <div className="flex flex-col gap-2 px-1">
-        {filtered.map((idea) => {
-          const p = pillarById(idea.pillarId);
-          return (
-            <Card key={idea.id} className="p-3">
-              <div className="flex justify-between items-start gap-2">
-                <div className="flex flex-col gap-1 flex-1">
-                  <EditableTitle
-                    value={idea.title}
-                    onSave={(v) => updateIdea(idea.id, { title: v })}
-                    className="text-sm font-medium"
-                    style={{ color: "#EDEDEF" }}
-                  />
-                  {idea.hook && <span className="text-xs italic" style={{ color: "#8A8A8F" }}>"{idea.hook}"</span>}
-                  <Badge color={p?.color}>{p?.name}</Badge>
-                </div>
-                <DeleteButton onDelete={() => removeIdea(idea.id)} itemName="эту идею" />
-              </div>
-              <button
-                onClick={() => promoteIdea(idea)}
-                className="text-xs px-2 py-1.5 rounded-md mt-2 font-medium"
-                style={{ background: "#9146FF20", color: "#9146FF", border: "1px solid #9146FF" }}
-              >
-                → В планер
-              </button>
-            </Card>
-          );
-        })}
-        {filtered.length === 0 && (
-          <EmptyState icon="💡" title="Банк идей пуст" hint="Записывай идеи с хуками — потом одним тапом отправишь в планер." />
-        )}
-      </div>
-    </div>
-  );
-}
 
 /* ============================================================
    TREND RADAR
@@ -2276,7 +2353,7 @@ function TrendRadar() {
         </button>
       </div>
       <p className="text-xs px-1" style={{ color: "#5A5A5F" }}>
-        Замеченные форматы/звуки/тренды — заноси сюда, потом адаптируй под свой пилар.
+        Замеченные форматы/звуки/тренды — заноси сюда, потом адаптируй под свою категорию.
       </p>
 
       {showForm && (
@@ -2364,240 +2441,16 @@ function TrendRadar() {
 /* ============================================================
    FOOTAGE LIBRARY
    ============================================================ */
-function FootageLibrary() {
-  const { footage, addFootage, updateFootage, removeFootage, footageToContent } = useStore();
-  const [showForm, setShowForm] = useState(false);
-  const [filterTag, setFilterTag] = useState("all");
-  const [form, setForm] = useState({ title: "", tag: CONFIG.footageTags[0], date: "", note: "" });
-
-  const filtered = filterTag === "all" ? footage : footage.filter((f) => f.tag === filterTag);
-
-  const submit = () => {
-    if (!form.title.trim()) return;
-    addFootage(form);
-    setForm({ title: "", tag: CONFIG.footageTags[0], date: "", note: "" });
-    setShowForm(false);
-  };
-
-  return (
-    <div className="flex flex-col gap-4 pb-24">
-      <div className="flex items-center justify-between px-1">
-        <h1 className="text-xl font-semibold" style={{ color: "#EDEDEF" }}>Footage Library</h1>
-        <button
-          onClick={() => setShowForm((s) => !s)}
-          className="text-sm px-3 py-1.5 rounded-lg font-medium"
-          style={{ background: "#9146FF", color: "#0F0518" }}
-        >
-          {showForm ? "Закрыть" : "+ Материал"}
-        </button>
-      </div>
-      <p className="text-xs px-1" style={{ color: "#5A5A5F" }}>Отснятое, но ещё не смонтированное — чтобы не забыть, что у тебя уже есть.</p>
-
-      {showForm && (
-        <Card className="p-4 mx-1 flex flex-col gap-3">
-          <input
-            placeholder="Что отснял"
-            value={form.title}
-            onChange={(e) => setForm({ ...form, title: e.target.value })}
-            className="px-3 py-2 rounded-lg text-sm outline-none"
-            style={{ background: "#0F0518", border: "1px solid #3A2459", color: "#EDEDEF" }}
-          />
-          <div className="grid grid-cols-2 gap-2">
-            <select
-              value={form.tag}
-              onChange={(e) => setForm({ ...form, tag: e.target.value })}
-              className="px-3 py-2 rounded-lg text-sm outline-none"
-              style={{ background: "#0F0518", border: "1px solid #3A2459", color: "#EDEDEF" }}
-            >
-              {CONFIG.footageTags.map((t) => <option key={t}>{t}</option>)}
-            </select>
-            <input
-              type="date"
-              value={form.date}
-              onChange={(e) => setForm({ ...form, date: e.target.value })}
-              className="px-3 py-2 rounded-lg text-sm outline-none"
-              style={{ background: "#0F0518", border: "1px solid #3A2459", color: "#EDEDEF" }}
-            />
-          </div>
-          <input
-            placeholder="Заметка (куда пойдёт)"
-            value={form.note}
-            onChange={(e) => setForm({ ...form, note: e.target.value })}
-            className="px-3 py-2 rounded-lg text-sm outline-none"
-            style={{ background: "#0F0518", border: "1px solid #3A2459", color: "#EDEDEF" }}
-          />
-          <button onClick={submit} className="text-sm px-3 py-2 rounded-lg font-medium mt-1" style={{ background: "#5FA86E", color: "#0F0518" }}>
-            Сохранить
-          </button>
-        </Card>
-      )}
-
-      <div className="flex gap-2 px-1 overflow-x-auto pb-1">
-        <button
-          onClick={() => setFilterTag("all")}
-          className="text-xs px-3 py-1.5 rounded-full whitespace-nowrap"
-          style={{ background: filterTag === "all" ? "#9146FF" : "#3A2459", color: filterTag === "all" ? "#0F0518" : "#8A8A8F" }}
-        >
-          Все
-        </button>
-        {CONFIG.footageTags.map((t) => (
-          <button
-            key={t}
-            onClick={() => setFilterTag(t)}
-            className="text-xs px-3 py-1.5 rounded-full whitespace-nowrap"
-            style={{ background: filterTag === t ? "#9146FF" : "#3A2459", color: filterTag === t ? "#0F0518" : "#8A8A8F" }}
-          >
-            {t}
-          </button>
-        ))}
-      </div>
-
-      <div className="flex flex-col gap-2 px-1">
-        {filtered.map((f) => (
-          <Card key={f.id} className="p-3">
-            <div className="flex justify-between items-start gap-2">
-              <div className="flex flex-col gap-1 flex-1">
-                <EditableTitle
-                  value={f.title}
-                  onSave={(v) => updateFootage(f.id, { title: v })}
-                  className="text-sm font-medium"
-                  style={{ color: "#EDEDEF" }}
-                />
-                <div className="flex items-center gap-2 flex-wrap">
-                  <Badge>{f.tag}</Badge>
-                  {f.date && <span className="text-xs num" style={{ color: "#5A5A5F" }}>{f.date}</span>}
-                </div>
-                {f.note && <span className="text-xs" style={{ color: "#8A8A8F" }}>{f.note}</span>}
-              </div>
-              <DeleteButton onDelete={() => removeFootage(f.id)} itemName="этот материал" />
-            </div>
-            <div className="flex gap-1.5 mt-2 overflow-x-auto">
-              {CONFIG.footageStatuses.map((s) => (
-                <button
-                  key={s}
-                  onClick={() => updateFootage(f.id, { status: s })}
-                  className="text-xs px-2 py-1 rounded-md whitespace-nowrap"
-                  style={{
-                    background: f.status === s ? "#9146FF" : "#0F0518",
-                    color: f.status === s ? "#0F0518" : "#8A8A8F",
-                    border: "1px solid #3A2459",
-                  }}
-                >
-                  {s}
-                </button>
-              ))}
-            </div>
-            {f.status === "Не разобрано" && (
-              <div className="mt-2">
-                <LinkAction onClick={() => footageToContent(f)}>▦ Пора монтировать → в Планер</LinkAction>
-              </div>
-            )}
-          </Card>
-        ))}
-        {filtered.length === 0 && <EmptyState icon="📼" title="Нет материала" hint="Заноси всё отснятое, чтобы не забыть, что уже лежит на диске." />}
-      </div>
-    </div>
-  );
-}
 
 /* ============================================================
    COMMENT / DM INSIGHTS
    ============================================================ */
-function CommentInsights() {
-  const { insights, addInsight, removeInsight, promoteInsight } = useStore();
-  const [showForm, setShowForm] = useState(false);
-  const [form, setForm] = useState({ text: "", tag: CONFIG.insightTags[0], source: "" });
-
-  const submit = () => {
-    if (!form.text.trim()) return;
-    addInsight(form);
-    setForm({ text: "", tag: CONFIG.insightTags[0], source: "" });
-    setShowForm(false);
-  };
-
-  return (
-    <div className="flex flex-col gap-4 pb-24">
-      <div className="flex items-center justify-between px-1">
-        <h1 className="text-xl font-semibold" style={{ color: "#EDEDEF" }}>Инсайты аудитории</h1>
-        <button
-          onClick={() => setShowForm((s) => !s)}
-          className="text-sm px-3 py-1.5 rounded-lg font-medium"
-          style={{ background: "#9146FF", color: "#0F0518" }}
-        >
-          {showForm ? "Закрыть" : "+ Запись"}
-        </button>
-      </div>
-      <p className="text-xs px-1" style={{ color: "#5A5A5F" }}>Вопросы и комментарии из DM/комментов — источник идей для контента.</p>
-
-      {showForm && (
-        <Card className="p-4 mx-1 flex flex-col gap-3">
-          <textarea
-            placeholder="Что написали/спросили"
-            value={form.text}
-            onChange={(e) => setForm({ ...form, text: e.target.value })}
-            rows={2}
-            className="px-3 py-2 rounded-lg text-sm outline-none resize-none"
-            style={{ background: "#0F0518", border: "1px solid #3A2459", color: "#EDEDEF" }}
-          />
-          <div className="grid grid-cols-2 gap-2">
-            <select
-              value={form.tag}
-              onChange={(e) => setForm({ ...form, tag: e.target.value })}
-              className="px-3 py-2 rounded-lg text-sm outline-none"
-              style={{ background: "#0F0518", border: "1px solid #3A2459", color: "#EDEDEF" }}
-            >
-              {CONFIG.insightTags.map((t) => <option key={t}>{t}</option>)}
-            </select>
-            <input
-              placeholder="Платформа"
-              value={form.source}
-              onChange={(e) => setForm({ ...form, source: e.target.value })}
-              className="px-3 py-2 rounded-lg text-sm outline-none"
-              style={{ background: "#0F0518", border: "1px solid #3A2459", color: "#EDEDEF" }}
-            />
-          </div>
-          <button onClick={submit} className="text-sm px-3 py-2 rounded-lg font-medium mt-1" style={{ background: "#5FA86E", color: "#0F0518" }}>
-            Сохранить
-          </button>
-        </Card>
-      )}
-
-      <div className="flex flex-col gap-2 px-1">
-        {insights.map((i) => (
-          <Card key={i.id} className="p-3">
-            <div className="flex justify-between items-start gap-2">
-              <div className="flex flex-col gap-1 flex-1">
-                <p className="text-sm" style={{ color: "#EDEDEF" }}>{i.text}</p>
-                <div className="flex items-center gap-2 flex-wrap">
-                  <Badge>{i.tag}</Badge>
-                  {i.source && <Badge>{i.source}</Badge>}
-                  <span className="text-xs num" style={{ color: "#5A5A5F" }}>{i.date}</span>
-                </div>
-              </div>
-              <DeleteButton onDelete={() => removeInsight(i.id)} itemName="этот инсайт" />
-            </div>
-            {i.tag === "Идея для видео" && (
-              <button
-                onClick={() => promoteInsight(i)}
-                className="text-xs px-2 py-1.5 rounded-md mt-2 font-medium"
-                style={{ background: "#9146FF20", color: "#9146FF", border: "1px solid #9146FF" }}
-              >
-                → В банк идей
-              </button>
-            )}
-          </Card>
-        ))}
-        {insights.length === 0 && <EmptyState icon="💬" title="Нет инсайтов" hint="Вопросы из комментов и DM — лучший источник идей для контента." />}
-      </div>
-    </div>
-  );
-}
 
 /* ============================================================
    GOALS & REFLECTION
    ============================================================ */
 function GoalsReflection() {
-  const { reflections, addReflection, removeReflection, content, audience, audienceGoals, retention, addRetention, removeRetention } = useStore();
+  const { reflections, addReflection, removeReflection, content, audience, audienceGoals, setAudienceGoal, contentGoals, setContentGoal, retention, addRetention, removeRetention } = useStore();
   const [note, setNote] = useState("");
   const [showRetentionForm, setShowRetentionForm] = useState(false);
   const [retForm, setRetForm] = useState({ contentTitle: "", reason: "" });
@@ -2629,11 +2482,49 @@ function GoalsReflection() {
       </div>
 
       <Card className="p-4 mx-1">
-        <div className="text-sm font-medium mb-3" style={{ color: "#EDEDEF" }}>KPI лета</div>
-        <div className="flex flex-col gap-2 text-xs">
-          <div className="flex justify-between"><span style={{ color: "#8A8A8F" }}>Telegram</span><span className="num" style={{ color: "#EDEDEF" }}>{latest.tg}{audienceGoals.tg ? ` / ${audienceGoals.tg}` : ""}</span></div>
-          <div className="flex justify-between"><span style={{ color: "#8A8A8F" }}>Instagram</span><span className="num" style={{ color: "#EDEDEF" }}>{latest.ig}{audienceGoals.ig ? ` / ${audienceGoals.ig}` : ""}</span></div>
-          <div className="flex justify-between"><span style={{ color: "#8A8A8F" }}>Контент</span><span className="num" style={{ color: "#EDEDEF" }}>{published} / {CONFIG.contentGoal.min}–{CONFIG.contentGoal.max}</span></div>
+        <div className="text-sm font-medium mb-3" style={{ color: "#F0EEF5" }}>Мои цели</div>
+        <div className="flex flex-col gap-3">
+          <div className="flex items-center justify-between gap-3">
+            <span className="text-xs" style={{ color: "#9B93AB" }}>Видео за сезон</span>
+            <input
+              type="number" inputMode="numeric"
+              value={contentGoals.videos ?? ""}
+              onChange={(e) => setContentGoal("videos", e.target.value)}
+              className="px-3 py-2 rounded-lg text-sm outline-none num w-28 text-right"
+              style={{ background: "#0F0518", border: "1px solid #2E1B47", color: "#F0EEF5" }}
+            />
+          </div>
+          <div className="flex items-center justify-between gap-3">
+            <span className="text-xs" style={{ color: "#9B93AB" }}>Просмотры всего</span>
+            <input
+              type="number" inputMode="numeric"
+              value={contentGoals.views ?? ""}
+              onChange={(e) => setContentGoal("views", e.target.value)}
+              className="px-3 py-2 rounded-lg text-sm outline-none num w-28 text-right"
+              style={{ background: "#0F0518", border: "1px solid #2E1B47", color: "#F0EEF5" }}
+            />
+          </div>
+          <div className="flex items-center justify-between gap-3">
+            <span className="text-xs" style={{ color: "#9146FF" }}>Telegram</span>
+            <input
+              type="number" inputMode="numeric"
+              value={audienceGoals.tg ?? ""}
+              onChange={(e) => setAudienceGoal("tg", e.target.value)}
+              className="px-3 py-2 rounded-lg text-sm outline-none num w-28 text-right"
+              style={{ background: "#0F0518", border: "1px solid #2E1B47", color: "#F0EEF5" }}
+            />
+          </div>
+          <div className="flex items-center justify-between gap-3">
+            <span className="text-xs" style={{ color: "#5FA86E" }}>Instagram</span>
+            <input
+              type="number" inputMode="numeric"
+              value={audienceGoals.ig ?? ""}
+              onChange={(e) => setAudienceGoal("ig", e.target.value)}
+              className="px-3 py-2 rounded-lg text-sm outline-none num w-28 text-right"
+              style={{ background: "#0F0518", border: "1px solid #2E1B47", color: "#F0EEF5" }}
+            />
+          </div>
+          <p className="text-[10px]" style={{ color: "#635a75" }}>Пусто = без цели. Прогресс виден на «Сегодня».</p>
         </div>
       </Card>
 
@@ -2973,121 +2864,6 @@ function InspirationBank() {
 /* ============================================================
    NOTES — учебные заметки, конспекты
    ============================================================ */
-function StudyNotes() {
-  const { notes, addNote, updateNote, removeNote, noteToIdea } = useStore();
-  const [showForm, setShowForm] = useState(false);
-  const [expanded, setExpanded] = useState(null);
-  const [form, setForm] = useState({ title: "", source: "", body: "" });
-
-  const submit = () => {
-    if (!form.title.trim()) return;
-    addNote(form);
-    setForm({ title: "", source: "", body: "" });
-    setShowForm(false);
-  };
-
-  return (
-    <div className="flex flex-col gap-4 pb-24">
-      <div className="flex items-center justify-between px-1">
-        <h1 className="text-xl font-semibold" style={{ color: "#EDEDEF" }}>Заметки</h1>
-        <button
-          onClick={() => setShowForm((s) => !s)}
-          className="text-sm px-3 py-1.5 rounded-lg font-medium"
-          style={{ background: "#9146FF", color: "#0F0518" }}
-        >
-          {showForm ? "Закрыть" : "+ Заметка"}
-        </button>
-      </div>
-      <p className="text-xs px-1" style={{ color: "#5A5A5F" }}>
-        Конспекты книг, видео, курсов — то, к чему возвращаешься.
-      </p>
-
-      {showForm && (
-        <Card className="p-4 mx-1 flex flex-col gap-3">
-          <input
-            placeholder="Заголовок"
-            value={form.title}
-            onChange={(e) => setForm({ ...form, title: e.target.value })}
-            className="px-3 py-2 rounded-lg text-sm outline-none"
-            style={{ background: "#0F0518", border: "1px solid #3A2459", color: "#EDEDEF" }}
-          />
-          <input
-            placeholder="Источник (книга / видео / автор)"
-            value={form.source}
-            onChange={(e) => setForm({ ...form, source: e.target.value })}
-            className="px-3 py-2 rounded-lg text-sm outline-none"
-            style={{ background: "#0F0518", border: "1px solid #3A2459", color: "#EDEDEF" }}
-          />
-          <textarea
-            placeholder="Конспект"
-            value={form.body}
-            onChange={(e) => setForm({ ...form, body: e.target.value })}
-            rows={5}
-            className="px-3 py-2 rounded-lg text-sm outline-none resize-none"
-            style={{ background: "#0F0518", border: "1px solid #3A2459", color: "#EDEDEF", lineHeight: 1.6 }}
-          />
-          <button onClick={submit} className="text-sm px-3 py-2 rounded-lg font-medium" style={{ background: "#5FA86E", color: "#0F0518" }}>
-            Сохранить
-          </button>
-        </Card>
-      )}
-
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-2 px-1">
-        {notes.map((n) => {
-          const isOpen = expanded === n.id;
-          return (
-            <Card key={n.id} className="p-3">
-              <div className="flex justify-between items-start gap-2">
-                <div className="flex flex-col gap-1 flex-1 min-w-0">
-                  <EditableTitle
-                    value={n.title}
-                    onSave={(v) => updateNote(n.id, { title: v })}
-                    className="text-sm font-medium"
-                    style={{ color: "#EDEDEF" }}
-                  />
-                  {n.source && <span className="text-xs" style={{ color: "#5A5A5F" }}>{n.source}</span>}
-                </div>
-                <DeleteButton onDelete={() => removeNote(n.id)} itemName="эту заметку" />
-              </div>
-
-              <p
-                onClick={() => setExpanded(isOpen ? null : n.id)}
-                className="text-xs mt-2 cursor-pointer whitespace-pre-wrap"
-                style={{
-                  color: "#8A8A8F",
-                  lineHeight: 1.6,
-                  display: isOpen ? "block" : "-webkit-box",
-                  WebkitLineClamp: isOpen ? "none" : 3,
-                  WebkitBoxOrient: "vertical",
-                  overflow: isOpen ? "visible" : "hidden",
-                }}
-              >
-                {n.body}
-              </p>
-              {n.body && n.body.length > 100 && (
-                <button
-                  onClick={() => setExpanded(isOpen ? null : n.id)}
-                  className="text-xs mt-1.5"
-                  style={{ color: "#9146FF" }}
-                >
-                  {isOpen ? "Свернуть" : "Читать"}
-                </button>
-              )}
-              <div className="mt-2.5">
-                <LinkAction onClick={() => noteToIdea(n)}>✦ Сделать видео → в Идеи</LinkAction>
-              </div>
-            </Card>
-          );
-        })}
-        {notes.length === 0 && (
-          <div className="md:col-span-2">
-            <EmptyState icon="🧠" title="Нет заметок" hint="Посмотрел видео, прочитал главу — законспектируй сюда." />
-          </div>
-        )}
-      </div>
-    </div>
-  );
-}
 
 /* ============================================================
    RESOURCES — софт, плагины, книги, footage
@@ -3262,8 +3038,8 @@ const GUIDE_SECTIONS = [
     body: "Открывай «Сегодня» — там видно, сколько дней до дедлайна, что в работе прямо сейчас и сколько заработано.",
     steps: [
       "Утром: глянул «Сегодня» — что горит",
-      "Появилась идея → сразу в «Идеи», не держи в голове",
-      "Отснял материал → занеси в Footage, чтобы не забыть, что уже лежит на диске",
+      "Появилась идея → «💡 Идея» в Контенте, не держи в голове",
+      "Появилась идея → жми «💡 Идея» в Контенте, запиши мысль",
       "Вечером: отметь галочки в «Неделя»",
     ],
   },
@@ -3273,10 +3049,10 @@ const GUIDE_SECTIONS = [
     title: "Планер — куда вписывать видео",
     body: "Это главная вкладка для контента. Каждая карточка — одна единица контента: ролик, пост, сторис.",
     steps: [
-      "«+ Контент» — создаёшь карточку: название, площадка, пилар, дата",
+      "«+ Контент» — создаёшь карточку: название, площадка, категория, дата",
       "Статусы: Идея → Сценарий → Съёмка → Монтаж → Опубликовано",
       "Когда статус «Опубликовано» — появляются поля для просмотров и лайков, вписывай их туда",
-      "Три вида: Список (всё подряд), Неделя (по дням), Месяц (сетка с точками по пиларам)",
+      "Три вида: Список (всё подряд), Неделя (по дням), Месяц (сетка с точками по категориям)",
       "Кнопка 🔗 Repurpose — одно видео размножается на несколько площадок сразу",
     ],
   },
@@ -3300,7 +3076,6 @@ const GUIDE_SECTIONS = [
     body: "Всё, что учишь и собираешь.",
     steps: [
       "Вдохновение — чужие приёмы со ссылкой на таймкод",
-      "Заметки — конспекты книг и видео, из них можно сделать тему для контента",
       "Ресурсы — софт, плагины, книги",
       "Апгрейды — что доработать в самом этом приложении",
     ],
@@ -3377,7 +3152,7 @@ function Guide() {
       <Card className="p-4 mx-1" style={{ borderColor: "#9146FF55" }}>
         <div className="text-sm font-medium mb-1.5" style={{ color: "#F0EEF5" }}>Главное правило</div>
         <p className="text-xs" style={{ color: "#9B93AB", lineHeight: 1.6 }}>
-          Не держи ничего в голове. Пришла мысль — записал в Идеи. Отснял — занёс в Footage.
+          Не держи ничего в голове. Пришла мысль — жми «💡 Идея» в Контенте.
           Увидел крутой приём — во Вдохновение. Приложение само проведёт это дальше по цепочке.
         </p>
       </Card>
@@ -3699,21 +3474,17 @@ const TABS = [
   { id: "weekly", label: "Неделя", icon: "✓", group: "Обзор" },
   { id: "goals", label: "Цели", icon: "◎", group: "Обзор" },
 
-  { id: "planner", label: "Планер", icon: "▦", group: "Контент" },
-  { id: "ideas", label: "Идеи", icon: "✦", group: "Контент" },
+  { id: "planner", label: "Контент", icon: "▦", group: "Контент" },
   { id: "inspiration", label: "Вдохновение", icon: "✨", group: "Контент" },
-  { id: "footage", label: "Footage", icon: "▶", group: "Контент" },
-  { id: "trends", label: "Trend Radar", icon: "◈", group: "Контент" },
+  { id: "trends", label: "Тренды", icon: "◈", group: "Контент" },
 
   { id: "audience", label: "Рост", icon: "↗", group: "Аудитория" },
   { id: "telegram", label: "Telegram", icon: "✈", group: "Аудитория" },
-  { id: "insights", label: "Инсайты", icon: "💬", group: "Аудитория" },
 
   { id: "projects", label: "Клиенты", icon: "◆", group: "Бизнес" },
   { id: "finances", label: "Доходы", icon: "$", group: "Бизнес" },
   { id: "brand", label: "Brand Bank", icon: "🦴", group: "Бизнес" },
 
-  { id: "notes", label: "Заметки", icon: "🧠", group: "База знаний" },
   { id: "resources", label: "Ресурсы", icon: "🧰", group: "База знаний" },
   { id: "upgrades", label: "Апгрейды", icon: "🛠", group: "База знаний" },
   { id: "guide", label: "Как пользоваться", icon: "?", group: "База знаний" },
@@ -3722,7 +3493,7 @@ const TABS = [
 const TAB_GROUPS = ["Обзор", "Контент", "Аудитория", "Бизнес", "База знаний"];
 
 /* Главные вкладки в нижнем меню на телефоне — остальные под кнопкой "Ещё" */
-const MOBILE_MAIN = ["dashboard", "planner", "weekly", "ideas"];
+const MOBILE_MAIN = ["dashboard", "planner", "weekly", "projects"];
 
 function BoneOSInner() {
   const [tab, setTab] = useState("dashboard");
@@ -3745,15 +3516,15 @@ function BoneOSInner() {
       style={{ background: "radial-gradient(120% 80% at 15% 0%, #150A24 0%, #0F0518 55%)" }}
     >
       <style>{`
-        @import url('https://fonts.googleapis.com/css2?family=Geist:wght@300;400;500;600;700&family=Playfair+Display:ital@1&display=swap');
+        @import url('https://fonts.googleapis.com/css2?family=Playfair+Display:ital@1&display=swap');
         :root {
-          --font-display: 'Geist', -apple-system, 'SF Pro Display', system-ui, sans-serif;
+          --font-display: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'SF Pro Text', 'Helvetica Neue', system-ui, sans-serif;
           --accent: #9146FF;
         }
         * { font-family: var(--font-display); box-sizing: border-box; -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; }
         body { margin: 0; }
-        span, div, p, button, a, label, li { font-weight: 450; }
-        h1, h2, h3 { letter-spacing: -0.025em; }
+        span, div, p, button, a, label, li, input, textarea, select { font-weight: 500; }
+        h1, h2, h3 { letter-spacing: -0.025em; font-weight: 600; }
 
         /* Цифры — табличные, плотный трекинг (Linear/Stripe стиль) */
         .num {
@@ -3883,14 +3654,10 @@ function BoneOSInner() {
         {tab === "audience" && <AudienceTracker />}
         {tab === "telegram" && <TelegramHub />}
         {tab === "projects" && <ProjectsClients />}
-        {tab === "ideas" && <IdeasVault />}
-        {tab === "footage" && <FootageLibrary />}
-        {tab === "insights" && <CommentInsights />}
         {tab === "trends" && <TrendRadar />}
         {tab === "goals" && <GoalsReflection />}
         {tab === "inspiration" && <InspirationBank />}
         {tab === "finances" && <Finances />}
-        {tab === "notes" && <StudyNotes />}
         {tab === "resources" && <Resources />}
         {tab === "upgrades" && <Upgrades />}
         {tab === "guide" && <Guide />}
