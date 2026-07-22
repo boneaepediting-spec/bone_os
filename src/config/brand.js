@@ -7,13 +7,6 @@ const CONFIG = {
     deadline: "2026-08-31",
   },
   platforms: ["TikTok", "YouTube", "Instagram", "Telegram"],
-  kpis: [
-    { id: "tg", label: "Telegram", current: 700, target: 1000, unit: "подписчиков" },
-    { id: "ig", label: "Instagram", current: 54, target: 1000, unit: "подписчиков" },
-    { id: "tt", label: "TikTok", current: 1100, target: null, unit: "подписчиков" },
-    { id: "yt", label: "YouTube", current: 76, target: null, unit: "подписчиков" },
-  ],
-  contentGoal: { min: 20, max: 25 },
   pillars: [
     { id: "bip", name: "Building in Public", target: 40, color: "#9146FF", desc: "Ethena Visuals, клиенты, ошибки, доходы, съёмки" },
     { id: "edit", name: "Content & Editing", target: 30, color: "#5FA86E", desc: "Монтаж, съёмка, советы новичкам" },
@@ -44,8 +37,6 @@ const CONFIG = {
   ],
   clientStatuses: ["Бриф", "В работе", "Ревью", "Сдано", "Оплачено"],
   trendStatuses: ["Замечено", "В работе", "Использовано"],
-  footageStatuses: ["Не разобрано", "В монтаже", "Использовано", "Архив"],
-  footageTags: ["B-roll", "Интервью", "Talking head", "Закулисье", "Экран/скринкаст"],
   insightTags: ["Идея для видео", "Частый вопрос", "Похвала", "Критика"],
   outreachStatuses: [
     { id: "new", label: "Не отправлял", color: "#5A5A5F" },
