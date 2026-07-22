@@ -149,6 +149,7 @@ function StoreProvider({ children }) {
   const [notes, setNotes] = useState(seedNotes);
   const [resources, setResources] = useState(seedResources);
   const [upgrades, setUpgrades] = useState(seedUpgrades);
+  const [audienceGoals, setAudienceGoals] = useState({ tg: 1000, ig: 1000, tt: null, yt: null });
 
   const [isLoaded, setIsLoaded] = useState(false);
   const [storageStatus, setStorageStatus] = useState('cloud');
@@ -174,6 +175,7 @@ function StoreProvider({ children }) {
     notes: [notes, setNotes],
     resources: [resources, setResources],
     upgrades: [upgrades, setUpgrades],
+    audienceGoals: [audienceGoals, setAudienceGoals],
   };
 
   const applySnapshot = (snapshot) => {
@@ -220,7 +222,7 @@ function StoreProvider({ children }) {
     return () => clearTimeout(saveTimer.current);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [content, weeks, audience, tgPosts, projects, ideas, reflections, trends, footage,
-      insights, retention, habits, outreach, inspiration, notes, resources, upgrades, isLoaded]);
+      insights, retention, habits, outreach, inspiration, notes, resources, upgrades, audienceGoals, isLoaded]);
 
   const reconnectStorage = async () => {
     const ok = await retryCloud();
@@ -280,6 +282,12 @@ function StoreProvider({ children }) {
 
   const addAudienceEntry = (entry) =>
     setAudience((prev) => [...prev, { id: `a${Date.now()}`, ...entry }].sort((a, b) => new Date(a.date) - new Date(b.date)));
+
+  const updateAudienceEntry = (id, patch) =>
+    setAudience((prev) => prev.map((a) => (a.id === id ? { ...a, ...patch } : a)));
+
+  const removeAudienceEntry = (id) =>
+    setAudience((prev) => prev.filter((a) => a.id !== id));
 
   const addTgPost = (post) =>
     setTgPosts((prev) => [{ id: `t${Date.now()}`, ...post }, ...prev]);
@@ -411,6 +419,9 @@ function StoreProvider({ children }) {
   const removeResource = (id) =>
     setResources((prev) => prev.filter((r) => r.id !== id));
 
+  const setAudienceGoal = (key, value) =>
+    setAudienceGoals((prev) => ({ ...prev, [key]: value === "" || value === null ? null : Number(value) }));
+
   const addUpgrade = (item) =>
     setUpgrades((prev) => [{ id: `u${Date.now()}`, status: "Идея", date: new Date().toISOString().slice(0, 10), ...item }, ...prev]);
   const updateUpgrade = (id, patch) =>
@@ -484,6 +495,8 @@ function StoreProvider({ children }) {
     notes, addNote, updateNote, removeNote,
     resources, addResource, updateResource, removeResource,
     upgrades, addUpgrade, updateUpgrade, removeUpgrade,
+    audienceGoals, setAudienceGoal,
+    updateAudienceEntry, removeAudienceEntry,
     isLoaded,
     storageStatus, reconnectStorage,
     exportData, importData,
