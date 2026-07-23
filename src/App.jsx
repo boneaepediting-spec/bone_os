@@ -624,19 +624,107 @@ function PerformanceInput({ item, updateContent }) {
   );
 }
 
-/* Сценарий ролика — хук, основная часть, финал. Автосохранение при вводе. */
+/* Числовое поле с локальным состоянием.
+   Пишем в хранилище с задержкой, иначе перерисовка съедает нажатия
+   и цифры «удаляются с пятого раза». */
+function NumInput({ value, onCommit, placeholder = "", style = {}, className = "" }) {
+  const [local, setLocal] = useState(value ?? "");
+  const timer = useRef(null);
+  const dirty = useRef(false);
+
+  useEffect(() => {
+    if (!dirty.current) setLocal(value ?? "");
+  }, [value]);
+
+  const handle = (raw) => {
+    setLocal(raw);
+    dirty.current = true;
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = setTimeout(() => {
+      onCommit(raw);
+      dirty.current = false;
+    }, 400);
+  };
+
+  const commitNow = () => {
+    if (timer.current) clearTimeout(timer.current);
+    if (dirty.current) {
+      onCommit(local);
+      dirty.current = false;
+    }
+  };
+
+  useEffect(() => () => {
+    if (timer.current) clearTimeout(timer.current);
+  }, []);
+
+  return (
+    <input
+      type="number"
+      inputMode="numeric"
+      value={local}
+      placeholder={placeholder}
+      onChange={(e) => handle(e.target.value)}
+      onBlur={commitNow}
+      className={className}
+      style={style}
+    />
+  );
+}
+
+/* Сценарий ролика.
+   Текст живёт в локальном состоянии, в общее хранилище пишется
+   с задержкой — иначе перерисовка карточки на каждой букве
+   съедала бы нажатия и сбивала курсор. */
 function ScriptEditor({ item, updateContent }) {
   const [open, setOpen] = useState(false);
-  const script = item.script || { hook: "", body: "", cta: "" };
+  const saved = item.script || { hook: "", body: "", cta: "" };
 
-  const setPart = (key, value) =>
-    updateContent(item.id, { script: { ...script, [key]: value } });
+  // Локальная копия: печатаем сюда, отсюда же и рисуем
+  const [draft, setDraft] = useState(saved);
+  const timer = useRef(null);
+  const dirty = useRef(false);
 
-  const fullText = `${script.hook} ${script.body} ${script.cta}`.trim();
+  // Подтягиваем внешние изменения, только когда сами не печатаем
+  useEffect(() => {
+    if (!dirty.current) setDraft(item.script || { hook: "", body: "", cta: "" });
+  }, [item.script]);
+
+  const flush = (next) => {
+    updateContent(item.id, { script: next });
+    dirty.current = false;
+  };
+
+  const setPart = (key, value) => {
+    const next = { ...draft, [key]: value };
+    setDraft(next);
+    dirty.current = true;
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = setTimeout(() => flush(next), 500);
+  };
+
+  // Не потерять последние буквы при закрытии
+  const close = () => {
+    if (timer.current) clearTimeout(timer.current);
+    if (dirty.current) flush(draft);
+    setOpen(false);
+  };
+
+  useEffect(() => () => {
+    if (timer.current) clearTimeout(timer.current);
+  }, []);
+
+  const fullText = `${draft.hook} ${draft.body} ${draft.cta}`.trim();
   const words = fullText ? fullText.split(/\s+/).length : 0;
-  // ~150 слов в минуту при обычном темпе речи
-  const seconds = Math.round((words / 150) * 60);
-  const timeLabel = seconds >= 60 ? `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}` : `${seconds}с`;
+  const seconds = Math.round((words / 150) * 60); // ~150 слов в минуту
+  const timeLabel = seconds >= 60
+    ? `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`
+    : `${seconds}с`;
+
+  const copyAll = () => {
+    const text = [draft.hook, draft.body, draft.cta].filter(Boolean).join("\n\n");
+    navigator.clipboard?.writeText(text);
+  };
 
   if (!open) {
     return (
@@ -649,59 +737,109 @@ function ScriptEditor({ item, updateContent }) {
           background: words ? "#9146FF10" : "transparent",
         }}
       >
-        {words ? <>✍ сценарий · <span className="num">{words}</span> слов · <span className="num">{timeLabel}</span></> : "✍ написать сценарий"}
+        {words
+          ? <>✍ сценарий · <span className="num">{words}</span> слов · <span className="num">{timeLabel}</span></>
+          : "✍ написать сценарий"}
       </button>
     );
   }
 
-  const fields = [
-    { key: "hook", label: "ХУК", hint: "Первые 3 секунды — зачем смотреть дальше", rows: 2 },
-    { key: "body", label: "ОСНОВНОЕ", hint: "Суть, по шагам", rows: 6 },
-    { key: "cta", label: "ФИНАЛ", hint: "Вывод или призыв", rows: 2 },
-  ];
-
+  // Раскрытый режим — на весь экран, чтобы было где писать
   return (
     <div
-      className="flex flex-col gap-3 p-3 rounded-xl w-full"
-      style={{ background: "#0F0518", border: "1px solid #2E1B47", animation: "slideUp 0.2s ease" }}
+      className="fixed inset-0 flex flex-col"
+      style={{ background: "#0F0518", zIndex: 60, animation: "fadeIn 0.15s ease" }}
     >
-      <div className="flex items-center justify-between">
-        <span className="text-xs font-medium" style={{ color: "#F0EEF5" }}>Сценарий</span>
-        <div className="flex items-center gap-3">
-          {words > 0 && (
-            <span className="num text-[11px]" style={{ color: "#635a75" }}>
-              {words} слов · ~{timeLabel}
-            </span>
-          )}
-          <button onClick={() => setOpen(false)} className="text-xs px-2 py-1 rounded-lg" style={{ color: "#9146FF" }}>
-            Свернуть
-          </button>
-        </div>
+      {/* Шапка */}
+      <div
+        className="flex items-center justify-between px-4 flex-shrink-0"
+        style={{
+          borderBottom: "1px solid #2E1B47",
+          paddingTop: "max(14px, env(safe-area-inset-top))",
+          paddingBottom: "14px",
+          background: "#150A24",
+        }}
+      >
+        <button onClick={close} className="text-sm px-2 py-1 -ml-2" style={{ color: "#9146FF" }}>
+          ‹ Готово
+        </button>
+        <span className="text-sm font-medium truncate px-3" style={{ color: "#F0EEF5", maxWidth: "55%" }}>
+          {item.title}
+        </span>
+        <span className="num text-[11px] flex-shrink-0" style={{ color: "#635a75" }}>
+          {words} · {timeLabel}
+        </span>
       </div>
 
-      {fields.map((f) => (
-        <div key={f.key} className="flex flex-col gap-1">
-          <span className="text-[10px]" style={{ color: "#635a75", letterSpacing: "0.08em" }}>{f.label}</span>
-          <textarea
-            value={script[f.key] || ""}
-            onChange={(e) => setPart(f.key, e.target.value)}
-            placeholder={f.hint}
-            rows={f.rows}
-            className="px-3 py-2.5 rounded-lg text-sm outline-none resize-none w-full"
-            style={{ background: "#17092A", border: "1px solid #2E1B47", color: "#F0EEF5", lineHeight: 1.6 }}
-          />
-        </div>
-      ))}
+      {/* Поля */}
+      <div className="flex-1 overflow-y-auto px-4 py-4 flex flex-col gap-4" style={{ WebkitOverflowScrolling: "touch" }}>
+        <ScriptField
+          label="ХУК"
+          hint="Первые 3 секунды — зачем смотреть дальше"
+          value={draft.hook}
+          onChange={(v) => setPart("hook", v)}
+          minHeight={90}
+        />
+        <ScriptField
+          label="ОСНОВНОЕ"
+          hint="Суть, по шагам"
+          value={draft.body}
+          onChange={(v) => setPart("body", v)}
+          minHeight={280}
+        />
+        <ScriptField
+          label="ФИНАЛ"
+          hint="Вывод или призыв"
+          value={draft.cta}
+          onChange={(v) => setPart("cta", v)}
+          minHeight={90}
+        />
 
-      {fullText && (
-        <button
-          onClick={() => navigator.clipboard?.writeText(`${script.hook}\n\n${script.body}\n\n${script.cta}`.trim())}
-          className="text-xs px-3 py-2 rounded-lg"
-          style={{ background: "#17092A", color: "#9146FF", border: "1px solid #2E1B47" }}
-        >
-          Скопировать целиком
-        </button>
-      )}
+        {fullText && (
+          <button
+            onClick={copyAll}
+            className="text-xs px-3 py-2.5 rounded-xl self-start"
+            style={{ background: "#17092A", color: "#9146FF", border: "1px solid #2E1B47" }}
+          >
+            Скопировать целиком
+          </button>
+        )}
+        <div style={{ height: "40px" }} />
+      </div>
+    </div>
+  );
+}
+
+/* Одно поле сценария — растёт под текст, не обрезает */
+function ScriptField({ label, hint, value, onChange, minHeight }) {
+  const ref = useRef(null);
+
+  // Автовысота: textarea тянется под содержимое
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${Math.max(minHeight, el.scrollHeight)}px`;
+  }, [value, minHeight]);
+
+  return (
+    <div className="flex flex-col gap-1.5">
+      <span className="text-[10px]" style={{ color: "#635a75", letterSpacing: "0.1em" }}>{label}</span>
+      <textarea
+        ref={ref}
+        value={value || ""}
+        onChange={(e) => onChange(e.target.value)}
+        placeholder={hint}
+        className="px-3.5 py-3 rounded-xl text-sm outline-none resize-none w-full"
+        style={{
+          background: "#17092A",
+          border: "1px solid #2E1B47",
+          color: "#F0EEF5",
+          lineHeight: 1.7,
+          minHeight: `${minHeight}px`,
+          overflow: "hidden",
+        }}
+      />
     </div>
   );
 }
@@ -1472,23 +1610,19 @@ function WeeklySystem() {
                   {isAuto ? (
                     <span className="num text-lg" style={{ color: g.done ? "#5FA86E" : "#F0EEF5" }}>{g.actual}</span>
                   ) : (
-                    <input
-                      type="number"
-                      inputMode="numeric"
+                    <NumInput
                       value={manual[g.id] ?? ""}
                       placeholder="0"
-                      onChange={(e) => setWeeklyManualValue(weekKey, g.id, e.target.value)}
+                      onCommit={(v) => setWeeklyManualValue(weekKey, g.id, v)}
                       className="num text-lg text-right rounded-lg outline-none"
                       style={{ background: "#0F0518", border: "1px solid #2E1B47", color: "#F0EEF5", width: "56px", padding: "2px 6px" }}
                     />
                   )}
                   <span className="num text-sm" style={{ color: "#635a75" }}>/</span>
                   {editTargets ? (
-                    <input
-                      type="number"
-                      inputMode="numeric"
+                    <NumInput
                       value={g.target || ""}
-                      onChange={(e) => setWeeklyTarget(g.id, e.target.value)}
+                      onCommit={(v) => setWeeklyTarget(g.id, v)}
                       className="num text-lg text-right rounded-lg outline-none"
                       style={{ background: "#0F0518", border: "1px solid #9146FF", color: "#9146FF", width: "52px", padding: "2px 6px" }}
                     />
@@ -1657,12 +1791,10 @@ function AudienceTracker() {
           {platformKeys.map((p) => (
             <div key={p.key} className="flex items-center justify-between gap-3">
               <span className="text-sm" style={{ color: p.color }}>{p.label}</span>
-              <input
-                type="number"
-                inputMode="numeric"
+              <NumInput
                 placeholder="без цели"
                 value={audienceGoals[p.key] ?? ""}
-                onChange={(e) => setAudienceGoal(p.key, e.target.value)}
+                onCommit={(v) => setAudienceGoal(p.key, v)}
                 className="px-3 py-2 rounded-lg text-sm outline-none num w-32 text-right"
                 style={{ background: "#0F0518", border: "1px solid #2E1B47", color: "#F0EEF5" }}
               />
@@ -1687,10 +1819,9 @@ function AudienceTracker() {
                   {platformKeys.map((p) => (
                     <div key={p.key} className="flex flex-col">
                       <span className="text-[9px]" style={{ color: p.color }}>{p.label.slice(0, 2).toUpperCase()}</span>
-                      <input
-                        type="number"
+                      <NumInput
                         value={a[p.key] ?? 0}
-                        onChange={(e) => updateAudienceEntry(a.id, { [p.key]: Number(e.target.value) || 0 })}
+                        onCommit={(v) => updateAudienceEntry(a.id, { [p.key]: Number(v) || 0 })}
                         className="num text-sm bg-transparent outline-none w-full"
                         style={{ color: "#F0EEF5", border: "none", padding: 0 }}
                       />
@@ -2624,40 +2755,36 @@ function GoalsReflection() {
         <div className="flex flex-col gap-3">
           <div className="flex items-center justify-between gap-3">
             <span className="text-xs" style={{ color: "#9B93AB" }}>Видео за сезон</span>
-            <input
-              type="number" inputMode="numeric"
+            <NumInput
               value={contentGoals.videos ?? ""}
-              onChange={(e) => setContentGoal("videos", e.target.value)}
+              onCommit={(v) => setContentGoal("videos", v)}
               className="px-3 py-2 rounded-lg text-sm outline-none num w-28 text-right"
               style={{ background: "#0F0518", border: "1px solid #2E1B47", color: "#F0EEF5" }}
             />
           </div>
           <div className="flex items-center justify-between gap-3">
             <span className="text-xs" style={{ color: "#9B93AB" }}>Просмотры всего</span>
-            <input
-              type="number" inputMode="numeric"
+            <NumInput
               value={contentGoals.views ?? ""}
-              onChange={(e) => setContentGoal("views", e.target.value)}
+              onCommit={(v) => setContentGoal("views", v)}
               className="px-3 py-2 rounded-lg text-sm outline-none num w-28 text-right"
               style={{ background: "#0F0518", border: "1px solid #2E1B47", color: "#F0EEF5" }}
             />
           </div>
           <div className="flex items-center justify-between gap-3">
             <span className="text-xs" style={{ color: "#9146FF" }}>Telegram</span>
-            <input
-              type="number" inputMode="numeric"
+            <NumInput
               value={audienceGoals.tg ?? ""}
-              onChange={(e) => setAudienceGoal("tg", e.target.value)}
+              onCommit={(v) => setAudienceGoal("tg", v)}
               className="px-3 py-2 rounded-lg text-sm outline-none num w-28 text-right"
               style={{ background: "#0F0518", border: "1px solid #2E1B47", color: "#F0EEF5" }}
             />
           </div>
           <div className="flex items-center justify-between gap-3">
             <span className="text-xs" style={{ color: "#5FA86E" }}>Instagram</span>
-            <input
-              type="number" inputMode="numeric"
+            <NumInput
               value={audienceGoals.ig ?? ""}
-              onChange={(e) => setAudienceGoal("ig", e.target.value)}
+              onCommit={(v) => setAudienceGoal("ig", v)}
               className="px-3 py-2 rounded-lg text-sm outline-none num w-28 text-right"
               style={{ background: "#0F0518", border: "1px solid #2E1B47", color: "#F0EEF5" }}
             />
