@@ -545,7 +545,7 @@ function Dashboard() {
               <div key={c.id} className="flex items-center justify-between py-1.5 border-b last:border-0" style={{ borderColor: "#3A2459" }}>
                 <div className="flex flex-col">
                   <span className="text-sm" style={{ color: "#EDEDEF" }}>{c.title}</span>
-                  <span className="text-xs" style={{ color: "#8A8A8F" }}>{c.platform} · {p?.name}</span>
+                  <span className="text-xs" style={{ color: "#9B93AB" }}>{(Array.isArray(c.platforms) ? c.platforms : c.platform ? [c.platform] : []).join(" · ") || "—"} · {p?.name}</span>
                 </div>
                 <Badge color={p?.color} bg="#3A2459">{c.status}</Badge>
               </div>
@@ -691,15 +691,17 @@ function ShotlistEditor({ item, updateContent }) {
   );
 }
 
-function ContentCard({ c, updateContent, removeContent }) {
+function ContentCard({ c, updateContent, removeContent, toggleContentPlatform }) {
   const p = pillarById(c.pillarId);
   const isIdea = c.status === "Идея";
+  // Совместимость: старые записи хранили одну площадку в c.platform
+  const platforms = Array.isArray(c.platforms) ? c.platforms : c.platform ? [c.platform] : [];
+
   return (
     <Card className="p-3">
       <div className="flex justify-between items-start gap-2">
         <div className="flex flex-col gap-1 flex-1 min-w-0">
           <div className="flex items-center gap-1.5">
-            {c.parentId && <span title="Часть repurposing-группы" className="text-xs">🔗</span>}
             {isIdea && <span className="text-xs">💡</span>}
             <EditableTitle
               value={c.title}
@@ -717,12 +719,33 @@ function ContentCard({ c, updateContent, removeContent }) {
             />
           )}
           <div className="flex items-center gap-2 flex-wrap">
-            <Badge>{c.platform}</Badge>
             <Badge color={p?.color}>{p?.name}</Badge>
             {c.date && <span className="text-xs num" style={{ color: "#635a75" }}>{c.date}</span>}
           </div>
         </div>
         <DeleteButton onDelete={() => removeContent(c.id)} itemName="этот контент" />
+      </div>
+
+      {/* Площадки — тапаешь, отмечаешь где выложено */}
+      <div className="flex gap-1.5 flex-wrap mt-2">
+        {CONFIG.platforms.map((pl) => {
+          const on = platforms.includes(pl);
+          return (
+            <button
+              key={pl}
+              onClick={() => toggleContentPlatform(c.id, pl)}
+              className="text-[11px] px-2.5 py-1 rounded-lg"
+              style={{
+                background: on ? "#9146FF25" : "transparent",
+                color: on ? "#B07FE8" : "#4A4358",
+                border: `1px solid ${on ? "#9146FF55" : "#2E1B47"}`,
+                fontWeight: on ? 600 : 500,
+              }}
+            >
+              {pl}
+            </button>
+          );
+        })}
       </div>
 
       {/* Идея без даты — быстро запланировать */}
@@ -731,10 +754,10 @@ function ContentCard({ c, updateContent, removeContent }) {
           <input
             type="date"
             onChange={(e) => e.target.value && updateContent(c.id, { date: e.target.value, status: "Сценарий" })}
-            className="text-xs px-2 py-1.5 rounded-lg outline-none flex-1 num"
+            className="text-xs px-2 py-2 rounded-lg outline-none flex-1 num"
             style={{ background: "#0F0518", border: "1px solid #2E1B47", color: "#9B93AB" }}
           />
-          <span className="text-[10px]" style={{ color: "#635a75" }}>→ поставить в план</span>
+          <span className="text-[10px] flex-shrink-0" style={{ color: "#635a75" }}>→ в план</span>
         </div>
       )}
 
@@ -886,7 +909,7 @@ function MonthCalendarView({ content, updateContent, removeContent, addContent }
                   <div key={c.id} className="flex items-center gap-2 p-2 rounded-lg" style={{ background: "#0F0518" }}>
                     <span className="rounded-full flex-shrink-0" style={{ width: "8px", height: "8px", background: p?.color || "#635a75" }} />
                     <EditableTitle value={c.title} onSave={(v) => updateContent(c.id, { title: v })} className="text-xs flex-1" style={{ color: "#F0EEF5" }} />
-                    <Badge>{c.platform}</Badge>
+                    <Badge>{(Array.isArray(c.platforms) ? c.platforms : c.platform ? [c.platform] : []).join(", ") || "—"}</Badge>
                     <DeleteButton onDelete={() => removeContent(c.id)} itemName="это видео" />
                   </div>
                 );
@@ -938,7 +961,7 @@ function CalendarView({ content, updateContent, removeContent }) {
                       <div key={c.id} className="flex items-center gap-2 text-xs">
                         <span className="w-1.5 h-1.5 rounded-full flex-shrink-0" style={{ background: p?.color }} />
                         <span style={{ color: "#EDEDEF" }} className="flex-1 truncate">{c.title}</span>
-                        <span style={{ color: "#5A5A5F" }}>{c.platform}</span>
+                        <span style={{ color: "#635a75" }}>{(Array.isArray(c.platforms) ? c.platforms : c.platform ? [c.platform] : []).join(", ")}</span>
                       </div>
                     );
                   })}
@@ -953,19 +976,15 @@ function CalendarView({ content, updateContent, removeContent }) {
 }
 
 function ContentPlanner() {
-  const { content, addContent, addContentBatch, updateContent, removeContent } = useStore();
+  const { content, addContent, updateContent, removeContent, toggleContentPlatform } = useStore();
   const [showForm, setShowForm] = useState(false);
   const [showIdea, setShowIdea] = useState(false);
-  const [showRepurpose, setShowRepurpose] = useState(false);
   const [filterStatus, setFilterStatus] = useState("all");
   const [view, setView] = useState("list");
   const [form, setForm] = useState({
-    title: "", platform: CONFIG.platforms[0], pillarId: CONFIG.pillars[0].id, status: CONFIG.statuses[0], date: "", hook: "",
+    title: "", platforms: [...CONFIG.shortPlatforms], pillarId: CONFIG.pillars[0].id, status: CONFIG.statuses[0], date: "", hook: "",
   });
   const [ideaForm, setIdeaForm] = useState({ title: "", hook: "", pillarId: CONFIG.pillars[0].id });
-  const [rpForm, setRpForm] = useState({
-    title: "", pillarId: CONFIG.pillars[0].id, date: "", platforms: [],
-  });
 
   const filtered = filterStatus === "all" ? content : content.filter((c) => c.status === filterStatus);
   const sorted = [...filtered].sort((a, b) => {
@@ -980,8 +999,8 @@ function ContentPlanner() {
 
   const submit = () => {
     if (!form.title.trim() || !form.date) return;
-    addContent(form);
-    setForm({ title: "", platform: CONFIG.platforms[0], pillarId: CONFIG.pillars[0].id, status: CONFIG.statuses[0], date: "", hook: "" });
+    addContent({ ...form, platform: form.platforms[0] || "" });
+    setForm({ title: "", platforms: [...CONFIG.shortPlatforms], pillarId: CONFIG.pillars[0].id, status: CONFIG.statuses[0], date: "", hook: "" });
     setShowForm(false);
   };
 
@@ -990,7 +1009,8 @@ function ContentPlanner() {
     addContent({
       title: ideaForm.title,
       hook: ideaForm.hook,
-      platform: CONFIG.platforms[0],
+      platforms: [...CONFIG.shortPlatforms],
+      platform: CONFIG.shortPlatforms[0],
       pillarId: ideaForm.pillarId,
       status: "Идея",
       date: "",
@@ -999,41 +1019,20 @@ function ContentPlanner() {
     setShowIdea(false);
   };
 
-  const togglePlatform = (pl) =>
-    setRpForm((f) => ({
-      ...f,
-      platforms: f.platforms.includes(pl) ? f.platforms.filter((x) => x !== pl) : [...f.platforms, pl],
-    }));
-
-  const submitRepurpose = () => {
-    if (!rpForm.title.trim() || !rpForm.date || rpForm.platforms.length === 0) return;
-    addContentBatch(
-      rpForm.platforms.map((pl) => ({
-        title: `${rpForm.title} (${pl})`,
-        platform: pl,
-        pillarId: rpForm.pillarId,
-        status: CONFIG.statuses[0],
-        date: rpForm.date,
-      }))
-    );
-    setRpForm({ title: "", pillarId: CONFIG.pillars[0].id, date: "", platforms: [] });
-    setShowRepurpose(false);
-  };
-
   return (
     <div className="flex flex-col gap-4 pb-24">
       <div className="flex items-center justify-between px-1">
         <h1 style={{ color: "#F0EEF5" }}>Контент</h1>
         <div className="flex gap-2">
           <button
-            onClick={() => { setShowIdea((s) => !s); setShowForm(false); setShowRepurpose(false); }}
+            onClick={() => { setShowIdea((s) => !s); setShowForm(false); }}
             className="text-sm px-3 py-1.5 rounded-lg font-medium"
             style={{ background: "#17092A", color: "#9146FF", border: "1px solid #9146FF" }}
           >
             💡 Идея
           </button>
           <button
-            onClick={() => { setShowForm((s) => !s); setShowIdea(false); setShowRepurpose(false); }}
+            onClick={() => { setShowForm((s) => !s); setShowIdea(false); }}
             className="text-sm px-3 py-1.5 rounded-lg font-medium"
             style={{ background: "#9146FF", color: "#0F0518" }}
           >
@@ -1076,107 +1075,91 @@ function ContentPlanner() {
         </Card>
       )}
 
-      {showRepurpose && (
-        <Card className="p-4 mx-1 flex flex-col gap-3">
-          <p className="text-xs" style={{ color: "#8A8A8F" }}>
-            Одна съёмка → карточка под каждую выбранную платформу с общим тегом 🔗
-          </p>
-          <input
-            placeholder="Тема съёмки (общее название)"
-            value={rpForm.title}
-            onChange={(e) => setRpForm({ ...rpForm, title: e.target.value })}
-            className="px-3 py-2 rounded-lg text-sm outline-none"
-            style={{ background: "#0F0518", border: "1px solid #3A2459", color: "#EDEDEF" }}
-          />
-          <div className="flex gap-2 flex-wrap">
-            {CONFIG.platforms.map((pl) => (
-              <button
-                key={pl}
-                onClick={() => togglePlatform(pl)}
-                className="text-xs px-3 py-1.5 rounded-full"
-                style={{
-                  background: rpForm.platforms.includes(pl) ? "#9146FF" : "#3A2459",
-                  color: rpForm.platforms.includes(pl) ? "#0F0518" : "#8A8A8F",
-                }}
-              >
-                {pl}
-              </button>
-            ))}
-          </div>
-          <div className="grid grid-cols-2 gap-2">
-            <select
-              value={rpForm.pillarId}
-              onChange={(e) => setRpForm({ ...rpForm, pillarId: e.target.value })}
-              className="px-3 py-2 rounded-lg text-sm outline-none"
-              style={{ background: "#0F0518", border: "1px solid #3A2459", color: "#EDEDEF" }}
-            >
-              {CONFIG.pillars.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-            </select>
-            <input
-              type="date"
-              value={rpForm.date}
-              onChange={(e) => setRpForm({ ...rpForm, date: e.target.value })}
-              className="px-3 py-2 rounded-lg text-sm outline-none"
-              style={{ background: "#0F0518", border: "1px solid #3A2459", color: "#EDEDEF" }}
-            />
-          </div>
-          <button
-            onClick={submitRepurpose}
-            className="text-sm px-3 py-2 rounded-lg font-medium mt-1"
-            style={{ background: "#5FA86E", color: "#0F0518" }}
-          >
-            Создать {rpForm.platforms.length || ""} карточки
-          </button>
-        </Card>
-      )}
 
       {showForm && (
         <Card className="p-4 mx-1 flex flex-col gap-3">
           <input
-            placeholder="Название"
+            autoFocus
+            placeholder="Название видео"
             value={form.title}
             onChange={(e) => setForm({ ...form, title: e.target.value })}
-            className="px-3 py-2 rounded-lg text-sm outline-none"
-            style={{ background: "#0F0518", border: "1px solid #3A2459", color: "#EDEDEF" }}
+            className="px-3 py-2.5 rounded-xl text-sm outline-none"
+            style={{ background: "#0F0518", border: "1px solid #2E1B47", color: "#F0EEF5" }}
           />
+
+          {/* Площадки — мультивыбор */}
+          <div className="flex flex-col gap-2">
+            <div className="flex items-center justify-between">
+              <span className="text-[10px]" style={{ color: "#635a75", letterSpacing: "0.08em" }}>ГДЕ ПОСТИТСЯ</span>
+              <button
+                onClick={() => setForm({ ...form, platforms: [...CONFIG.shortPlatforms] })}
+                className="text-[11px] px-2.5 py-1 rounded-lg"
+                style={{ background: "#9146FF20", color: "#9146FF", border: "1px solid #9146FF55" }}
+              >
+                ⚡ Шорт везде
+              </button>
+            </div>
+            <div className="flex gap-1.5 flex-wrap">
+              {CONFIG.platforms.map((pl) => {
+                const on = form.platforms.includes(pl);
+                return (
+                  <button
+                    key={pl}
+                    onClick={() =>
+                      setForm({
+                        ...form,
+                        platforms: on ? form.platforms.filter((x) => x !== pl) : [...form.platforms, pl],
+                      })
+                    }
+                    className="text-xs px-3 py-2 rounded-xl flex-1"
+                    style={{
+                      background: on ? "#9146FF" : "#0F0518",
+                      color: on ? "#0F0518" : "#9B93AB",
+                      border: `1px solid ${on ? "#9146FF" : "#2E1B47"}`,
+                      fontWeight: on ? 600 : 500,
+                      minWidth: "72px",
+                    }}
+                  >
+                    {on ? "✓ " : ""}{pl}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
           <div className="grid grid-cols-2 gap-2">
-            <select
-              value={form.platform}
-              onChange={(e) => setForm({ ...form, platform: e.target.value })}
-              className="px-3 py-2 rounded-lg text-sm outline-none"
-              style={{ background: "#0F0518", border: "1px solid #3A2459", color: "#EDEDEF" }}
-            >
-              {CONFIG.platforms.map((p) => <option key={p}>{p}</option>)}
-            </select>
             <select
               value={form.pillarId}
               onChange={(e) => setForm({ ...form, pillarId: e.target.value })}
-              className="px-3 py-2 rounded-lg text-sm outline-none"
-              style={{ background: "#0F0518", border: "1px solid #3A2459", color: "#EDEDEF" }}
+              className="px-3 py-2.5 rounded-xl text-sm outline-none"
+              style={{ background: "#0F0518", border: "1px solid #2E1B47", color: "#F0EEF5" }}
             >
               {CONFIG.pillars.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
             </select>
-          </div>
-          <div className="grid grid-cols-2 gap-2">
             <select
               value={form.status}
               onChange={(e) => setForm({ ...form, status: e.target.value })}
-              className="px-3 py-2 rounded-lg text-sm outline-none"
-              style={{ background: "#0F0518", border: "1px solid #3A2459", color: "#EDEDEF" }}
+              className="px-3 py-2.5 rounded-xl text-sm outline-none"
+              style={{ background: "#0F0518", border: "1px solid #2E1B47", color: "#F0EEF5" }}
             >
               {CONFIG.statuses.map((s) => <option key={s}>{s}</option>)}
             </select>
+          </div>
+
+          <div className="flex flex-col gap-1">
+            <span className="text-[10px] px-1" style={{ color: "#635a75", letterSpacing: "0.08em" }}>ДАТА ПУБЛИКАЦИИ</span>
             <input
               type="date"
               value={form.date}
               onChange={(e) => setForm({ ...form, date: e.target.value })}
-              className="px-3 py-2 rounded-lg text-sm outline-none"
-              style={{ background: "#0F0518", border: "1px solid #3A2459", color: "#EDEDEF" }}
+              className="px-3 py-2.5 rounded-xl text-sm outline-none num"
+              style={{ background: "#0F0518", border: "1px solid #2E1B47", color: "#F0EEF5" }}
             />
           </div>
+
           <button
             onClick={submit}
-            className="text-sm px-3 py-2 rounded-lg font-medium mt-1"
+            className="text-sm px-3 py-2.5 rounded-xl font-medium mt-1"
             style={{ background: "#5FA86E", color: "#0F0518" }}
           >
             Сохранить
@@ -1244,10 +1227,10 @@ function ContentPlanner() {
 
           <div className="flex flex-col gap-2 px-1">
             {sorted.map((c) => (
-              <ContentCard key={c.id} c={c} updateContent={updateContent} removeContent={removeContent} />
+              <ContentCard key={c.id} c={c} updateContent={updateContent} removeContent={removeContent} toggleContentPlatform={toggleContentPlatform} />
             ))}
             {sorted.length === 0 && (
-              <EmptyState icon="🎬" title="Пока пусто" hint="Добавь первую единицу контента или закинь идею через Repurpose." />
+              <EmptyState icon="🎬" title="Пока пусто" hint="Нажми «💡 Идея», чтобы записать мысль, или «+ Видео» — сразу с датой." />
             )}
           </div>
         </>
@@ -3123,7 +3106,7 @@ const GUIDE_SECTIONS = [
       "Статусы: Идея → Сценарий → Съёмка → Монтаж → Опубликовано",
       "Когда статус «Опубликовано» — появляются поля для просмотров и лайков, вписывай их туда",
       "Три вида: Список (всё подряд), Неделя (по дням), Месяц (сетка с точками по категориям)",
-      "Кнопка 🔗 Repurpose — одно видео размножается на несколько площадок сразу",
+      "Площадки — мультивыбор: один шорт отмечаешь в TikTok, YouTube и Instagram сразу. Кнопка «⚡ Шорт везде» ставит все три в один тап",
     ],
   },
   {
@@ -3605,6 +3588,25 @@ function BoneOSInner() {
         }
 
         select, input, textarea { -webkit-appearance: none; appearance: none; }
+
+        /* Поля даты: возвращаем нативный календарь (appearance:none его ломал) */
+        input[type="date"] {
+          -webkit-appearance: auto;
+          appearance: auto;
+          position: relative;
+          cursor: pointer;
+          min-height: 40px;
+        }
+        /* Иконка календаря — белая и на всю ширину поля, чтобы попадать пальцем */
+        input[type="date"]::-webkit-calendar-picker-indicator {
+          filter: invert(65%) sepia(30%) saturate(2000%) hue-rotate(230deg);
+          cursor: pointer;
+          position: absolute;
+          left: 0; top: 0;
+          width: 100%; height: 100%;
+          opacity: 0;
+        }
+        input[type="date"]::-webkit-datetime-edit { padding: 0; }
         .tabs-scroll::-webkit-scrollbar { display: none; }
         ::-webkit-scrollbar { width: 7px; height: 7px; }
         ::-webkit-scrollbar-track { background: transparent; }
