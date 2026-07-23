@@ -1268,7 +1268,7 @@ function startOfWeek(d = new Date()) {
   return date;
 }
 
-/* Ключ недели вида "2026-W29" — по нему хранятся отметки в weeks */
+/* Ключ недели вида "2026-W29" — по нему хранятся ручные значения целей */
 function getWeekKey(date = new Date()) {
   const d = new Date(date);
   const onejan = new Date(d.getFullYear(), 0, 1);
@@ -1277,107 +1277,177 @@ function getWeekKey(date = new Date()) {
 }
 
 function WeeklySystem() {
-  const { weeks, toggleWeekItem, habits, toggleHabit } = useStore();
-  // startOfWeek() создаёт новый Date при каждом рендере — фиксируем,
-  // иначе useMemo ниже пересчитывается бесконечно.
-  const weekStart = useMemo(() => startOfWeek(), []);
+  const {
+    weeklyTargets, setWeeklyTarget, weeklyManual, setWeeklyManualValue,
+    content, tgPosts, outreach,
+  } = useStore();
+  const [weekOffset, setWeekOffset] = useState(0);
+  const [editTargets, setEditTargets] = useState(false);
+
+  const weekStart = useMemo(() => {
+    const d = startOfWeek();
+    d.setDate(d.getDate() + weekOffset * 7);
+    return d;
+  }, [weekOffset]);
+  const weekEnd = addDays(weekStart, 6);
   const weekKey = getWeekKey(weekStart);
-  const weekData = weeks[weekKey] || {};
+  const manual = weeklyManual[weekKey] || {};
 
-  const streak = useMemo(() => {
-    let count = 0;
-    const cursor = new Date(weekStart);
-    // Жёсткий предел в 260 недель (5 лет) — страховка от бесконечного цикла
-    for (let i = 0; i < 260; i++) {
-      const key = getWeekKey(cursor);
-      const w = weeks[key];
-      const allDone = w && CONFIG.weeklySystem.every((item) => w[item.id]);
-      if (!allDone) break;
-      count += 1;
-      cursor.setDate(cursor.getDate() - 7);
+  const inWeek = (dateStr) => {
+    if (!dateStr) return false;
+    const d = new Date(dateStr);
+    return d >= weekStart && d <= addDays(weekStart, 7);
+  };
+
+  // Факт: часть целей считается автоматически из других вкладок
+  const getActual = (goal) => {
+    switch (goal.source) {
+      case "content_published":
+        return content.filter((c) => c.status === "Опубликовано" && inWeek(c.date)).length;
+      case "tg_posts":
+        return tgPosts.filter((p) => inWeek(p.date)).length;
+      case "outreach_sent":
+        return outreach.filter((o) => inWeek(o.date)).length;
+      case "ideas_added":
+        return content.filter((c) => c.status === "Идея").length;
+      default:
+        return Number(manual[goal.id]) || 0;
     }
-    return count;
-  }, [weeks, weekStart]);
+  };
 
-  const doneCount = CONFIG.weeklySystem.filter((i) => weekData[i.id]).length;
-  const weekLabel = `${weekStart.getDate()}.${weekStart.getMonth() + 1}`;
+  const goals = CONFIG.weeklyGoals.map((g) => {
+    const target = Number(weeklyTargets[g.id]) || 0;
+    const actual = getActual(g);
+    return { ...g, target, actual, left: Math.max(0, target - actual), done: target > 0 && actual >= target };
+  });
 
-  const habitDays = Array.from({ length: 7 }, (_, i) => addDays(weekStart, i));
-  const habitDayLabels = ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Нд"];
-  const habitDoneCount = habitDays.filter((d) => habits[fmtDate(d)]).length;
+  const doneCount = goals.filter((g) => g.done).length;
+  const totalProgress = goals.reduce((s, g) => s + Math.min(1, g.target ? g.actual / g.target : 0), 0);
+  const pctWeek = goals.length ? Math.round((totalProgress / goals.length) * 100) : 0;
+
+  const weekLabel = `${weekStart.getDate()}.${weekStart.getMonth() + 1} – ${weekEnd.getDate()}.${weekEnd.getMonth() + 1}`;
+  const isCurrentWeek = weekOffset === 0;
+
+  const sourceLabel = {
+    content_published: "из Контента",
+    tg_posts: "из Telegram",
+    outreach_sent: "из Клиентов",
+    ideas_added: "из Контента",
+    manual: "вручную",
+  };
 
   return (
     <div className="flex flex-col gap-4 pb-24">
-      <div className="px-1">
-        <h1 className="text-xl font-semibold" style={{ color: "#EDEDEF" }}>
-          Неделя
-        </h1>
-        <p className="text-sm mt-1" style={{ color: "#8A8A8F" }}>
-          С {weekLabel} · {doneCount}/{CONFIG.weeklySystem.length} выполнено
-        </p>
+      {/* Навигация по неделям */}
+      <div className="flex items-center justify-between px-1">
+        <button
+          onClick={() => setWeekOffset((w) => w - 1)}
+          className="px-3 py-2 rounded-lg text-base"
+          style={{ background: "#17092A", color: "#9B93AB", border: "1px solid #2E1B47" }}
+        >‹</button>
+        <div className="flex flex-col items-center">
+          <h1 style={{ color: "#F0EEF5" }}>{isCurrentWeek ? "Эта неделя" : "Неделя"}</h1>
+          <span className="num text-xs" style={{ color: "#635a75" }}>{weekLabel}</span>
+        </div>
+        <button
+          onClick={() => setWeekOffset((w) => w + 1)}
+          className="px-3 py-2 rounded-lg text-base"
+          style={{ background: "#17092A", color: "#9B93AB", border: "1px solid #2E1B47" }}
+        >›</button>
       </div>
 
-      <Card className="p-4 mx-1 flex items-center justify-between">
-        <span className="text-sm" style={{ color: "#EDEDEF" }}>Серия недель подряд</span>
-        <span className="num text-lg" style={{ color: "#9146FF" }}>{streak} 🔥</span>
+      {/* Общий прогресс недели */}
+      <Card className="p-5 mx-1">
+        <div className="flex items-end justify-between mb-3">
+          <div className="flex flex-col">
+            <span className="text-[10px] mb-1" style={{ color: "#635a75", letterSpacing: "0.1em" }}>ПРОГРЕСС НЕДЕЛИ</span>
+            <span className="num" style={{ fontSize: "34px", color: pctWeek >= 100 ? "#5FA86E" : "#F0EEF5", lineHeight: 1 }}>
+              {pctWeek}%
+            </span>
+          </div>
+          <span className="num text-sm" style={{ color: "#9B93AB" }}>{doneCount} из {goals.length} целей</span>
+        </div>
+        <ProgressBar value={pctWeek} max={100} color={pctWeek >= 100 ? "#5FA86E" : "#9146FF"} />
       </Card>
 
-      <Card className="p-4 mx-1 flex flex-col gap-2">
-        {CONFIG.weeklySystem.map((item) => {
-          const checked = !!weekData[item.id];
+      {/* Цели недели */}
+      <div className="flex items-center justify-between px-1">
+        <span className="text-sm font-medium" style={{ color: "#F0EEF5" }}>Цели недели</span>
+        <button
+          onClick={() => setEditTargets((s) => !s)}
+          className="text-xs px-3 py-1.5 rounded-lg"
+          style={{ background: "#17092A", color: "#9146FF", border: "1px solid #2E1B47" }}
+        >
+          {editTargets ? "Готово" : "⚙ Изменить цели"}
+        </button>
+      </div>
+
+      <div className="flex flex-col gap-2 px-1">
+        {goals.map((g) => {
+          const isAuto = g.source !== "manual";
+          const pct = g.target ? Math.min(100, Math.round((g.actual / g.target) * 100)) : 0;
           return (
-            <button
-              key={item.id}
-              onClick={() => toggleWeekItem(weekKey, item.id)}
-              className="flex items-center gap-3 py-2 text-left"
-            >
-              <span
-                className="w-5 h-5 rounded-md flex items-center justify-center flex-shrink-0"
-                style={{
-                  background: checked ? "#5FA86E" : "transparent",
-                  border: `1px solid ${checked ? "#5FA86E" : "#3A2459"}`,
-                }}
-              >
-                {checked && <span style={{ color: "#0F0518", fontSize: "12px" }}>✓</span>}
-              </span>
-              <span
-                className="text-sm"
-                style={{ color: checked ? "#5A5A5F" : "#EDEDEF", textDecoration: checked ? "line-through" : "none" }}
-              >
-                {item.label}
-              </span>
-            </button>
+            <Card key={g.id} className="p-4" style={g.done ? { borderColor: "#5FA86E55" } : {}}>
+              <div className="flex items-start justify-between gap-3 mb-2">
+                <div className="flex flex-col flex-1 min-w-0">
+                  <div className="flex items-center gap-2">
+                    {g.done && <span style={{ color: "#5FA86E", fontSize: "13px" }}>✓</span>}
+                    <span className="text-sm font-medium" style={{ color: g.done ? "#5FA86E" : "#F0EEF5" }}>{g.label}</span>
+                  </div>
+                  <span className="text-[10px] mt-0.5" style={{ color: "#635a75" }}>
+                    {isAuto ? `считается автоматически ${sourceLabel[g.source]}` : "вводишь вручную"}
+                  </span>
+                </div>
+
+                {/* Цифры: сделано / цель */}
+                <div className="flex items-baseline gap-1 flex-shrink-0">
+                  {isAuto ? (
+                    <span className="num text-lg" style={{ color: g.done ? "#5FA86E" : "#F0EEF5" }}>{g.actual}</span>
+                  ) : (
+                    <input
+                      type="number"
+                      inputMode="numeric"
+                      value={manual[g.id] ?? ""}
+                      placeholder="0"
+                      onChange={(e) => setWeeklyManualValue(weekKey, g.id, e.target.value)}
+                      className="num text-lg text-right rounded-lg outline-none"
+                      style={{ background: "#0F0518", border: "1px solid #2E1B47", color: "#F0EEF5", width: "56px", padding: "2px 6px" }}
+                    />
+                  )}
+                  <span className="num text-sm" style={{ color: "#635a75" }}>/</span>
+                  {editTargets ? (
+                    <input
+                      type="number"
+                      inputMode="numeric"
+                      value={g.target || ""}
+                      onChange={(e) => setWeeklyTarget(g.id, e.target.value)}
+                      className="num text-lg text-right rounded-lg outline-none"
+                      style={{ background: "#0F0518", border: "1px solid #9146FF", color: "#9146FF", width: "52px", padding: "2px 6px" }}
+                    />
+                  ) : (
+                    <span className="num text-lg" style={{ color: "#635a75" }}>{g.target}</span>
+                  )}
+                </div>
+              </div>
+
+              <ProgressBar value={g.actual} max={g.target || 1} color={g.done ? "#5FA86E" : "#9146FF"} />
+
+              {!g.done && g.target > 0 && (
+                <div className="text-[11px] mt-2" style={{ color: "#9B93AB" }}>
+                  осталось <span className="num" style={{ color: "#D9A03B" }}>{g.left}</span>
+                </div>
+              )}
+            </Card>
           );
         })}
-      </Card>
+      </div>
 
-      <Card className="p-4 mx-1">
-        <div className="flex justify-between items-baseline mb-3">
-          <span className="text-sm font-medium" style={{ color: "#EDEDEF" }}>{CONFIG.habitTarget.label}</span>
-          <span className="num text-xs" style={{ color: habitDoneCount >= CONFIG.habitTarget.weeklyTarget ? "#5FA86E" : "#8A8A8F" }}>
-            {habitDoneCount} / {CONFIG.habitTarget.weeklyTarget} дней
-          </span>
-        </div>
-        <div className="grid grid-cols-7 gap-1.5">
-          {habitDays.map((d, idx) => {
-            const key = fmtDate(d);
-            const done = !!habits[key];
-            const isFuture = d > new Date();
-            return (
-              <button
-                key={key}
-                onClick={() => !isFuture && toggleHabit(key)}
-                disabled={isFuture}
-                className="flex flex-col items-center gap-1 py-2 rounded-lg"
-                style={{ background: done ? "#9146FF" : "#0F0518", border: "1px solid #3A2459", opacity: isFuture ? 0.3 : 1 }}
-              >
-                <span className="text-[10px]" style={{ color: done ? "#0F0518" : "#5A5A5F" }}>{habitDayLabels[idx]}</span>
-                <span className="text-xs" style={{ color: done ? "#0F0518" : "#8A8A8F" }}>{done ? "✓" : d.getDate()}</span>
-              </button>
-            );
-          })}
-        </div>
-      </Card>
+      {editTargets && (
+        <p className="text-[11px] px-2" style={{ color: "#635a75", lineHeight: 1.5 }}>
+          Меняй фиолетовые цифры — это твои цели на неделю. Значения слева, где считается автоматически,
+          подтягиваются из вкладок Контент, Telegram и Клиенты.
+        </p>
+      )}
     </div>
   );
 }
