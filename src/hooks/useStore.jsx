@@ -276,17 +276,24 @@ function StoreProvider({ children }) {
   const addContent = (item) =>
     setContent((prev) => [{ id: `c${Date.now()}`, ...item }, ...prev]);
 
-  const addContentBatch = (items) => {
-    const parentId = `g${Date.now()}`;
-    const now = Date.now();
-    setContent((prev) => [
-      ...items.map((item, idx) => ({ id: `c${now}_${idx}`, parentId, ...item })),
-      ...prev,
-    ]);
-  };
-
   const updateContent = (id, patch) =>
     setContent((prev) => prev.map((c) => (c.id === id ? { ...c, ...patch } : c)));
+
+  // Мультивыбор площадок: одно видео — одна карточка, галочки где выложено.
+  // Старые записи хранили одну площадку в c.platform — учитываем это.
+  const toggleContentPlatform = (id, platform) =>
+    setContent((prev) =>
+      prev.map((c) => {
+        if (c.id !== id) return c;
+        const current = Array.isArray(c.platforms)
+          ? c.platforms
+          : c.platform ? [c.platform] : [];
+        const next = current.includes(platform)
+          ? current.filter((p) => p !== platform)
+          : [...current, platform];
+        return { ...c, platforms: next, platform: next[0] || "" };
+      })
+    );
 
   const removeContent = (id) =>
     setContent((prev) => prev.filter((c) => c.id !== id));
@@ -461,7 +468,7 @@ function StoreProvider({ children }) {
   };
 
   const value = {
-    content, addContent, addContentBatch, updateContent, removeContent,
+    content, addContent, updateContent, removeContent, toggleContentPlatform,
     audience, addAudienceEntry,
     tgPosts, addTgPost, updateTgPost, removeTgPost,
     projects, addProject, updateProject, removeProject,
