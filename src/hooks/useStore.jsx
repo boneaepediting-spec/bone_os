@@ -5,7 +5,6 @@ import { loadState, saveState, subscribeToState, getStorageStatus, retryCloud } 
 const seedContent = [
   { id: "c1", title: "Как я ушёл в монтаж без опыта", platform: "TikTok", pillarId: "bip", status: "Опубликовано", date: "2026-06-10", views: 8400, likes: 612 },
   { id: "c2", title: "3 ошибки в цветокоре новичков", platform: "YouTube", pillarId: "edit", status: "Монтаж", date: "2026-06-20" },
-  { id: "c3", title: "Польский C1 — как я готовлюсь", platform: "Telegram", pillarId: "self", status: "Идея", date: "2026-06-22" },
   { id: "c4", title: "День из жизни — съёмка в Варшаве", platform: "Instagram", pillarId: "life", status: "Сценарий", date: "2026-06-21" },
   { id: "c5", title: "Первый клиент Ethena Visuals — кейс", platform: "Telegram", pillarId: "bip", status: "Съёмка", date: "2026-06-23" },
 ];
@@ -111,7 +110,6 @@ const seedRetention = [
   { id: "ret1", contentTitle: "3 ошибки в цветокоре новичков", reason: "Слабый хук — начал с теории, а не с примера", date: "2026-06-21" },
 ];
 
-const seedHabits = {};
 
 const seedOutreach = [
   { id: "o1", name: "Sam Ovens", channel: "https://youtube.com/@samovens", niche: "Бизнес", email: "", status: "sent", note: "Похвалил последнее видео, предложил ремонтаж shorts", date: "2026-07-08" },
@@ -122,7 +120,6 @@ const StoreContext = createContext(null);
 
 function StoreProvider({ children }) {
   const [content, setContent] = useState(seedContent);
-  const [weeks, setWeeks] = useState({});
   const [audience, setAudience] = useState(seedAudience);
   const [tgPosts, setTgPosts] = useState(seedTgPosts);
   const [projects, setProjects] = useState(seedProjects);
@@ -131,13 +128,18 @@ function StoreProvider({ children }) {
   const [trends, setTrends] = useState(seedTrends);
   const [insights, setInsights] = useState(seedInsights);
   const [retention, setRetention] = useState(seedRetention);
-  const [habits, setHabits] = useState(seedHabits);
   const [outreach, setOutreach] = useState(seedOutreach);
   const [inspiration, setInspiration] = useState(seedInspiration);
   const [resources, setResources] = useState(seedResources);
   const [upgrades, setUpgrades] = useState(seedUpgrades);
   const [audienceGoals, setAudienceGoals] = useState({ tg: 1000, ig: 1000, tt: null, yt: null });
   const [contentGoals, setContentGoals] = useState({ videos: 30, views: 100000 });
+  // Цели на неделю: { videos: 3, tg_posts: 3, ... } — редактируются
+  const [weeklyTargets, setWeeklyTargets] = useState(
+    Object.fromEntries(CONFIG.weeklyGoals.map((g) => [g.id, g.target]))
+  );
+  // Ручные значения по целям без автоподсчёта: { "2026-W30": { custom1: 2 } }
+  const [weeklyManual, setWeeklyManual] = useState({});
 
   const [isLoaded, setIsLoaded] = useState(false);
   const [storageStatus, setStorageStatus] = useState('cloud');
@@ -147,7 +149,6 @@ function StoreProvider({ children }) {
   // Единый список полей — чтобы не перечислять 18 имён в трёх местах
   const fields = {
     content: [content, setContent],
-    weeks: [weeks, setWeeks],
     audience: [audience, setAudience],
     tgPosts: [tgPosts, setTgPosts],
     projects: [projects, setProjects],
@@ -156,13 +157,14 @@ function StoreProvider({ children }) {
     trends: [trends, setTrends],
     insights: [insights, setInsights],
     retention: [retention, setRetention],
-    habits: [habits, setHabits],
     outreach: [outreach, setOutreach],
     inspiration: [inspiration, setInspiration],
     resources: [resources, setResources],
     upgrades: [upgrades, setUpgrades],
     audienceGoals: [audienceGoals, setAudienceGoals],
     contentGoals: [contentGoals, setContentGoals],
+    weeklyTargets: [weeklyTargets, setWeeklyTargets],
+    weeklyManual: [weeklyManual, setWeeklyManual],
   };
 
   const applySnapshot = (snapshot) => {
@@ -213,8 +215,8 @@ function StoreProvider({ children }) {
 
     return () => clearTimeout(saveTimer.current);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [content, weeks, audience, tgPosts, projects, ideas, reflections, trends,
-      insights, retention, habits, outreach, inspiration, resources, upgrades, audienceGoals, contentGoals, isLoaded]);
+  }, [content, audience, tgPosts, projects, ideas, reflections, trends,
+      insights, retention, outreach, inspiration, resources, upgrades, audienceGoals, contentGoals, weeklyTargets, weeklyManual, isLoaded]);
 
   const reconnectStorage = async () => {
     const ok = await retryCloud();
@@ -288,12 +290,6 @@ function StoreProvider({ children }) {
 
   const removeContent = (id) =>
     setContent((prev) => prev.filter((c) => c.id !== id));
-
-  const toggleWeekItem = (weekKey, itemId) =>
-    setWeeks((prev) => {
-      const week = prev[weekKey] || {};
-      return { ...prev, [weekKey]: { ...week, [itemId]: !week[itemId] } };
-    });
 
   const addAudienceEntry = (entry) =>
     setAudience((prev) => [...prev, { id: `a${Date.now()}`, ...entry }].sort((a, b) => new Date(a.date) - new Date(b.date)));
@@ -376,9 +372,6 @@ function StoreProvider({ children }) {
   const removeRetention = (id) =>
     setRetention((prev) => prev.filter((r) => r.id !== id));
 
-  const toggleHabit = (dateKey) =>
-    setHabits((prev) => ({ ...prev, [dateKey]: !prev[dateKey] }));
-
   const addOutreach = (item) =>
     setOutreach((prev) => [{ id: `o${Date.now()}`, status: "new", date: "", ...item }, ...prev]);
 
@@ -417,6 +410,15 @@ function StoreProvider({ children }) {
     setResources((prev) => prev.map((r) => (r.id === id ? { ...r, ...patch } : r)));
   const removeResource = (id) =>
     setResources((prev) => prev.filter((r) => r.id !== id));
+
+  const setWeeklyTarget = (goalId, value) =>
+    setWeeklyTargets((prev) => ({ ...prev, [goalId]: value === "" ? 0 : Number(value) }));
+
+  const setWeeklyManualValue = (weekKey, goalId, value) =>
+    setWeeklyManual((prev) => ({
+      ...prev,
+      [weekKey]: { ...(prev[weekKey] || {}), [goalId]: value === "" ? 0 : Number(value) },
+    }));
 
   const setContentGoal = (key, value) =>
     setContentGoals((prev) => ({ ...prev, [key]: value === "" || value === null ? null : Number(value) }));
@@ -460,7 +462,6 @@ function StoreProvider({ children }) {
 
   const value = {
     content, addContent, addContentBatch, updateContent, removeContent,
-    weeks, toggleWeekItem,
     audience, addAudienceEntry,
     tgPosts, addTgPost, updateTgPost, removeTgPost,
     projects, addProject, updateProject, removeProject,
@@ -469,13 +470,14 @@ function StoreProvider({ children }) {
     trends, addTrend, updateTrend, removeTrend,
     insights, addInsight, removeInsight, promoteInsight,
     retention, addRetention, removeRetention,
-    habits, toggleHabit,
     outreach, addOutreach, updateOutreach, removeOutreach, convertToProject,
     inspiration, addInspiration, updateInspiration, removeInspiration,
     resources, addResource, updateResource, removeResource,
     upgrades, addUpgrade, updateUpgrade, removeUpgrade,
     audienceGoals, setAudienceGoal,
     contentGoals, setContentGoal,
+    weeklyTargets, setWeeklyTarget,
+    weeklyManual, setWeeklyManualValue,
     updateAudienceEntry, removeAudienceEntry,
     isLoaded,
     storageStatus, reconnectStorage,
