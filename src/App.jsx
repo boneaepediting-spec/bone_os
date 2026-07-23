@@ -624,6 +624,88 @@ function PerformanceInput({ item, updateContent }) {
   );
 }
 
+/* Сценарий ролика — хук, основная часть, финал. Автосохранение при вводе. */
+function ScriptEditor({ item, updateContent }) {
+  const [open, setOpen] = useState(false);
+  const script = item.script || { hook: "", body: "", cta: "" };
+
+  const setPart = (key, value) =>
+    updateContent(item.id, { script: { ...script, [key]: value } });
+
+  const fullText = `${script.hook} ${script.body} ${script.cta}`.trim();
+  const words = fullText ? fullText.split(/\s+/).length : 0;
+  // ~150 слов в минуту при обычном темпе речи
+  const seconds = Math.round((words / 150) * 60);
+  const timeLabel = seconds >= 60 ? `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}` : `${seconds}с`;
+
+  if (!open) {
+    return (
+      <button
+        onClick={() => setOpen(true)}
+        className="text-xs px-2.5 py-1.5 rounded-lg self-start"
+        style={{
+          color: words ? "#9146FF" : "#635a75",
+          border: `1px dashed ${words ? "#9146FF55" : "#2E1B47"}`,
+          background: words ? "#9146FF10" : "transparent",
+        }}
+      >
+        {words ? <>✍ сценарий · <span className="num">{words}</span> слов · <span className="num">{timeLabel}</span></> : "✍ написать сценарий"}
+      </button>
+    );
+  }
+
+  const fields = [
+    { key: "hook", label: "ХУК", hint: "Первые 3 секунды — зачем смотреть дальше", rows: 2 },
+    { key: "body", label: "ОСНОВНОЕ", hint: "Суть, по шагам", rows: 6 },
+    { key: "cta", label: "ФИНАЛ", hint: "Вывод или призыв", rows: 2 },
+  ];
+
+  return (
+    <div
+      className="flex flex-col gap-3 p-3 rounded-xl w-full"
+      style={{ background: "#0F0518", border: "1px solid #2E1B47", animation: "slideUp 0.2s ease" }}
+    >
+      <div className="flex items-center justify-between">
+        <span className="text-xs font-medium" style={{ color: "#F0EEF5" }}>Сценарий</span>
+        <div className="flex items-center gap-3">
+          {words > 0 && (
+            <span className="num text-[11px]" style={{ color: "#635a75" }}>
+              {words} слов · ~{timeLabel}
+            </span>
+          )}
+          <button onClick={() => setOpen(false)} className="text-xs px-2 py-1 rounded-lg" style={{ color: "#9146FF" }}>
+            Свернуть
+          </button>
+        </div>
+      </div>
+
+      {fields.map((f) => (
+        <div key={f.key} className="flex flex-col gap-1">
+          <span className="text-[10px]" style={{ color: "#635a75", letterSpacing: "0.08em" }}>{f.label}</span>
+          <textarea
+            value={script[f.key] || ""}
+            onChange={(e) => setPart(f.key, e.target.value)}
+            placeholder={f.hint}
+            rows={f.rows}
+            className="px-3 py-2.5 rounded-lg text-sm outline-none resize-none w-full"
+            style={{ background: "#17092A", border: "1px solid #2E1B47", color: "#F0EEF5", lineHeight: 1.6 }}
+          />
+        </div>
+      ))}
+
+      {fullText && (
+        <button
+          onClick={() => navigator.clipboard?.writeText(`${script.hook}\n\n${script.body}\n\n${script.cta}`.trim())}
+          className="text-xs px-3 py-2 rounded-lg"
+          style={{ background: "#17092A", color: "#9146FF", border: "1px solid #2E1B47" }}
+        >
+          Скопировать целиком
+        </button>
+      )}
+    </div>
+  );
+}
+
 function ShotlistEditor({ item, updateContent }) {
   const [open, setOpen] = useState(false);
   const [newShot, setNewShot] = useState("");
@@ -777,9 +859,12 @@ function ContentCard({ c, updateContent, removeContent, toggleContentPlatform })
           </button>
         ))}
       </div>
-      <div className="flex gap-1.5 flex-wrap">
-        <ShotlistEditor item={c} updateContent={updateContent} />
-        {c.status === "Опубликовано" && <PerformanceInput item={c} updateContent={updateContent} />}
+      <div className="flex flex-col gap-1.5">
+        <div className="flex gap-1.5 flex-wrap">
+          <ShotlistEditor item={c} updateContent={updateContent} />
+          {c.status === "Опубликовано" && <PerformanceInput item={c} updateContent={updateContent} />}
+        </div>
+        <ScriptEditor item={c} updateContent={updateContent} />
       </div>
     </Card>
   );
@@ -3104,6 +3189,7 @@ const GUIDE_SECTIONS = [
     steps: [
       "«+ Контент» — создаёшь карточку: название, площадка, категория, дата",
       "Статусы: Идея → Сценарий → Съёмка → Монтаж → Опубликовано",
+      "Кнопка «✍ написать сценарий» в карточке — хук, основная часть, финал. Считает слова и примерный хронометраж",
       "Когда статус «Опубликовано» — появляются поля для просмотров и лайков, вписывай их туда",
       "Три вида: Список (всё подряд), Неделя (по дням), Месяц (сетка с точками по категориям)",
       "Площадки — мультивыбор: один шорт отмечаешь в TikTok, YouTube и Instagram сразу. Кнопка «⚡ Шорт везде» ставит все три в один тап",
