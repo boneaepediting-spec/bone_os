@@ -7,6 +7,8 @@ const CONFIG = {
     deadline: "2026-08-31",
   },
   platforms: ["TikTok", "YouTube", "Instagram", "Telegram"],
+  // Куда обычно уходит один и тот же вертикальный ролик — кнопка «Шорт везде»
+  shortPlatforms: ["TikTok", "YouTube", "Instagram"],
   pillars: [
     { id: "bip", name: "Building in Public", target: 40, color: "#9146FF", desc: "Ethena Visuals, клиенты, ошибки, доходы, съёмки" },
     { id: "edit", name: "Content & Editing", target: 30, color: "#5FA86E", desc: "Монтаж, съёмка, советы новичкам" },
