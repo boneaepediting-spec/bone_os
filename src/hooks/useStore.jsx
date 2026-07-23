@@ -119,19 +119,19 @@ const seedOutreach = [
 const StoreContext = createContext(null);
 
 function StoreProvider({ children }) {
-  const [content, setContent] = useState(seedContent);
-  const [audience, setAudience] = useState(seedAudience);
-  const [tgPosts, setTgPosts] = useState(seedTgPosts);
-  const [projects, setProjects] = useState(seedProjects);
-  const [ideas, setIdeas] = useState(seedIdeas);
-  const [reflections, setReflections] = useState(seedReflections);
-  const [trends, setTrends] = useState(seedTrends);
-  const [insights, setInsights] = useState(seedInsights);
-  const [retention, setRetention] = useState(seedRetention);
-  const [outreach, setOutreach] = useState(seedOutreach);
-  const [inspiration, setInspiration] = useState(seedInspiration);
-  const [resources, setResources] = useState(seedResources);
-  const [upgrades, setUpgrades] = useState(seedUpgrades);
+  const [content, setContent] = useState([]);
+  const [audience, setAudience] = useState([]);
+  const [tgPosts, setTgPosts] = useState([]);
+  const [projects, setProjects] = useState([]);
+  const [ideas, setIdeas] = useState([]);
+  const [reflections, setReflections] = useState([]);
+  const [trends, setTrends] = useState([]);
+  const [insights, setInsights] = useState([]);
+  const [retention, setRetention] = useState([]);
+  const [outreach, setOutreach] = useState([]);
+  const [inspiration, setInspiration] = useState([]);
+  const [resources, setResources] = useState([]);
+  const [upgrades, setUpgrades] = useState([]);
   const [audienceGoals, setAudienceGoals] = useState({ tg: 1000, ig: 1000, tt: null, yt: null });
   const [contentGoals, setContentGoals] = useState({ videos: 30, views: 100000 });
   // Цели на неделю: { videos: 3, tg_posts: 3, ... } — редактируются
@@ -178,12 +178,36 @@ function StoreProvider({ children }) {
     setTimeout(() => { applyingRemote.current = false; }, 250);
   };
 
+  // Стартовое наполнение — применяется ТОЛЬКО при первом запуске,
+  // когда в хранилище ещё ничего нет. Иначе удалённые записи возвращались бы.
+  const FIRST_RUN_SEED = {
+    content: seedContent,
+    audience: seedAudience,
+    tgPosts: seedTgPosts,
+    projects: seedProjects,
+    ideas: seedIdeas,
+    reflections: seedReflections,
+    trends: seedTrends,
+    insights: seedInsights,
+    retention: seedRetention,
+    outreach: seedOutreach,
+    inspiration: seedInspiration,
+    resources: seedResources,
+    upgrades: seedUpgrades,
+  };
+
   // Загрузка при старте
   useEffect(() => {
     let cancelled = false;
     loadState().then((saved) => {
       if (cancelled) return;
-      if (saved) applySnapshot(saved);
+      if (saved) {
+        // Есть сохранённые данные — применяем ровно их, включая пустые списки
+        applySnapshot(saved);
+      } else {
+        // Хранилище пустое — самый первый запуск, показываем примеры
+        applySnapshot(FIRST_RUN_SEED);
+      }
       setStorageStatus(getStorageStatus());
       setIsLoaded(true);
     });
