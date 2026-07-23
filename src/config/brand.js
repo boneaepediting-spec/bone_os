@@ -10,14 +10,19 @@ const CONFIG = {
   pillars: [
     { id: "bip", name: "Building in Public", target: 40, color: "#9146FF", desc: "Ethena Visuals, клиенты, ошибки, доходы, съёмки" },
     { id: "edit", name: "Content & Editing", target: 30, color: "#5FA86E", desc: "Монтаж, съёмка, советы новичкам" },
-    { id: "self", name: "Self Development", target: 20, color: "#6E9CD9", desc: "Польский C1, дисциплина, развитие" },
+    { id: "self", name: "Self Development", target: 20, color: "#6E9CD9", desc: "Дисциплина, обучение, развитие" },
     { id: "life", name: "Lifestyle", target: 10, color: "#B07FD9", desc: "Путешествия, закулисье, жизнь креатора" },
   ],
-  weeklySystem: [
-    { id: "videos", label: "3 коротких видео", count: 3 },
-    { id: "tg_posts", label: "2–3 поста в Telegram", count: 3 },
-    { id: "story", label: "1 личная история", count: 1 },
-    { id: "useful", label: "1 полезный пост", count: 1 },
+  // Недельные цели. source: откуда брать факт автоматически
+  //   content_published — опубликованные видео за неделю (из вкладки Контент)
+  //   tg_posts          — посты в Telegram за неделю (из вкладки Telegram)
+  //   outreach_sent     — отправленные аутрич-сообщения (из вкладки Клиенты)
+  //   manual            — вводишь цифру руками
+  weeklyGoals: [
+    { id: "videos", label: "Видео опубликовано", target: 3, source: "content_published" },
+    { id: "tg_posts", label: "Постов в Telegram", target: 3, source: "tg_posts" },
+    { id: "outreach", label: "Написал клиентам", target: 5, source: "outreach_sent" },
+    { id: "ideas", label: "Записал идей", target: 5, source: "ideas_added" },
   ],
   statuses: ["Идея", "Сценарий", "Съёмка", "Монтаж", "Опубликовано"],
   tgTags: [
@@ -68,7 +73,6 @@ const CONFIG = {
     { id: "maybe", label: "Когда-нибудь", color: "#635a75" },
   ],
   upgradeStatuses: ["Идея", "В работе", "Готово"],
-  habitTarget: { label: "Польский C1", weeklyTarget: 5 },
   social: [
     { id: "tiktok", label: "TikTok", handle: "@bone_aep", url: "https://www.tiktok.com/@bone_aep" },
     { id: "youtube", label: "YouTube", handle: "@bone_aep", url: "https://youtube.com/@bone_aep" },
