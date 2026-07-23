@@ -127,16 +127,18 @@ function ConfirmProvider({ children }) {
             </p>
             <div className="flex gap-2">
               <button
-                onClick={() => close(false)}
-                className="flex-1 text-sm py-2.5 rounded-xl transition-opacity"
-                style={{ background: "#0F0518", color: "#8A8A8F", border: "1px solid #3A2459", fontWeight: 500 }}
+                type="button"
+                onClick={(e) => { e.stopPropagation(); close(false); }}
+                className="flex-1 text-sm rounded-xl"
+                style={{ background: "#0F0518", color: "#9B93AB", border: "1px solid #2E1B47", fontWeight: 500, minHeight: "46px" }}
               >
                 Отмена
               </button>
               <button
-                onClick={() => close(true)}
-                className="flex-1 text-sm py-2.5 rounded-xl transition-opacity"
-                style={{ background: "#D96E6E", color: "#0F0518", fontWeight: 600 }}
+                type="button"
+                onClick={(e) => { e.stopPropagation(); close(true); }}
+                className="flex-1 text-sm rounded-xl"
+                style={{ background: "#D96E6E", color: "#0F0518", fontWeight: 600, minHeight: "46px" }}
               >
                 {dialog.confirmLabel}
               </button>
@@ -157,23 +159,33 @@ function useConfirm() {
 /* Кнопка удаления с подтверждением — единая для всего приложения */
 function DeleteButton({ onDelete, itemName = "запись", className = "" }) {
   const confirm = useConfirm();
-  const [busy, setBusy] = useState(false);
+  // busy держим в ref, а не в state: setState вызывал перерисовку,
+  // из-за неё кнопка пересоздавалась и промис подтверждения терялся —
+  // отсюда «удаляется не с первого раза».
+  const busy = useRef(false);
+
   const handle = async (e) => {
     e.stopPropagation();
-    if (busy) return;
-    setBusy(true);
-    const ok = await confirm({
-      title: `Удалить ${itemName}?`,
-      message: "Это действие нельзя отменить.",
-    });
-    if (ok) onDelete();
-    setBusy(false);
+    e.preventDefault();
+    if (busy.current) return;
+    busy.current = true;
+    try {
+      const ok = await confirm({
+        title: `Удалить ${itemName}?`,
+        message: "Это действие нельзя отменить.",
+      });
+      if (ok) onDelete();
+    } finally {
+      busy.current = false;
+    }
   };
+
   return (
     <button
+      type="button"
       onClick={handle}
       className={`flex-shrink-0 rounded-lg flex items-center justify-center ${className}`}
-      style={{ color: "#8A7BA0", width: "32px", height: "32px", fontSize: "15px", background: "transparent" }}
+      style={{ color: "#8A7BA0", width: "34px", height: "34px", fontSize: "16px", background: "transparent" }}
       title="Удалить"
       aria-label="Удалить"
     >
@@ -678,56 +690,17 @@ function NumInput({ value, onCommit, placeholder = "", style = {}, className = "
    съедала бы нажатия и сбивала курсор. */
 function ScriptEditor({ item, updateContent }) {
   const [open, setOpen] = useState(false);
-  const saved = item.script || { hook: "", body: "", cta: "" };
+  const script = item.script || { hook: "", body: "", cta: "" };
 
-  // Локальная копия: печатаем сюда, отсюда же и рисуем
-  const [draft, setDraft] = useState(saved);
-  const timer = useRef(null);
-  const dirty = useRef(false);
-
-  // Подтягиваем внешние изменения, только когда сами не печатаем
-  useEffect(() => {
-    if (!dirty.current) setDraft(item.script || { hook: "", body: "", cta: "" });
-  }, [item.script]);
-
-  const flush = (next) => {
-    updateContent(item.id, { script: next });
-    dirty.current = false;
-  };
-
-  const setPart = (key, value) => {
-    const next = { ...draft, [key]: value };
-    setDraft(next);
-    dirty.current = true;
-    if (timer.current) clearTimeout(timer.current);
-    timer.current = setTimeout(() => flush(next), 500);
-  };
-
-  // Не потерять последние буквы при закрытии
-  const close = () => {
-    if (timer.current) clearTimeout(timer.current);
-    if (dirty.current) flush(draft);
-    setOpen(false);
-  };
-
-  useEffect(() => () => {
-    if (timer.current) clearTimeout(timer.current);
-  }, []);
-
-  const fullText = `${draft.hook} ${draft.body} ${draft.cta}`.trim();
+  const fullText = `${script.hook || ""} ${script.body || ""} ${script.cta || ""}`.trim();
   const words = fullText ? fullText.split(/\s+/).length : 0;
-  const seconds = Math.round((words / 150) * 60); // ~150 слов в минуту
+  const seconds = Math.round((words / 150) * 60);
   const timeLabel = seconds >= 60
     ? `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`
     : `${seconds}с`;
 
-  const copyAll = () => {
-    const text = [draft.hook, draft.body, draft.cta].filter(Boolean).join("\n\n");
-    navigator.clipboard?.writeText(text);
-  };
-
-  if (!open) {
-    return (
+  return (
+    <>
       <button
         onClick={() => setOpen(true)}
         className="text-xs px-2.5 py-1.5 rounded-lg self-start"
@@ -741,16 +714,56 @@ function ScriptEditor({ item, updateContent }) {
           ? <>✍ сценарий · <span className="num">{words}</span> слов · <span className="num">{timeLabel}</span></>
           : "✍ написать сценарий"}
       </button>
-    );
-  }
 
-  // Раскрытый режим — на весь экран, чтобы было где писать
+      {open && (
+        <ScriptModal
+          title={item.title}
+          initial={script}
+          onClose={(finalScript) => {
+            updateContent(item.id, { script: finalScript });
+            setOpen(false);
+          }}
+        />
+      )}
+    </>
+  );
+}
+
+/* Модалка сценария. Ключевой момент: пока она открыта, текст живёт
+   ТОЛЬКО здесь. Никакой синхронизации с хранилищем во время печати —
+   именно она раньше сбивала курсор и затирала набранное.
+   В хранилище пишем один раз, при закрытии. */
+function ScriptModal({ title, initial, onClose }) {
+  const [hook, setHook] = useState(initial.hook || "");
+  const [body, setBody] = useState(initial.body || "");
+  const [cta, setCta] = useState(initial.cta || "");
+
+  const fullText = `${hook} ${body} ${cta}`.trim();
+  const words = fullText ? fullText.split(/\s+/).length : 0;
+  const seconds = Math.round((words / 150) * 60);
+  const timeLabel = seconds >= 60
+    ? `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`
+    : `${seconds}с`;
+
+  // Блокируем скролл страницы под модалкой
+  useEffect(() => {
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => { document.body.style.overflow = prev; };
+  }, []);
+
+  const finish = () => onClose({ hook, body, cta });
+
+  const copyAll = () => {
+    const text = [hook, body, cta].filter(Boolean).join("\n\n");
+    navigator.clipboard?.writeText(text);
+  };
+
   return (
     <div
       className="fixed inset-0 flex flex-col"
       style={{ background: "#0F0518", zIndex: 60, animation: "fadeIn 0.15s ease" }}
     >
-      {/* Шапка */}
       <div
         className="flex items-center justify-between px-4 flex-shrink-0"
         style={{
@@ -760,40 +773,24 @@ function ScriptEditor({ item, updateContent }) {
           background: "#150A24",
         }}
       >
-        <button onClick={close} className="text-sm px-2 py-1 -ml-2" style={{ color: "#9146FF" }}>
+        <button onClick={finish} className="text-sm px-2 py-1 -ml-2" style={{ color: "#9146FF" }}>
           ‹ Готово
         </button>
-        <span className="text-sm font-medium truncate px-3" style={{ color: "#F0EEF5", maxWidth: "55%" }}>
-          {item.title}
+        <span className="text-sm font-medium truncate px-3" style={{ color: "#F0EEF5", maxWidth: "50%" }}>
+          {title}
         </span>
         <span className="num text-[11px] flex-shrink-0" style={{ color: "#635a75" }}>
           {words} · {timeLabel}
         </span>
       </div>
 
-      {/* Поля */}
-      <div className="flex-1 overflow-y-auto px-4 py-4 flex flex-col gap-4" style={{ WebkitOverflowScrolling: "touch" }}>
-        <ScriptField
-          label="ХУК"
-          hint="Первые 3 секунды — зачем смотреть дальше"
-          value={draft.hook}
-          onChange={(v) => setPart("hook", v)}
-          minHeight={90}
-        />
-        <ScriptField
-          label="ОСНОВНОЕ"
-          hint="Суть, по шагам"
-          value={draft.body}
-          onChange={(v) => setPart("body", v)}
-          minHeight={280}
-        />
-        <ScriptField
-          label="ФИНАЛ"
-          hint="Вывод или призыв"
-          value={draft.cta}
-          onChange={(v) => setPart("cta", v)}
-          minHeight={90}
-        />
+      <div
+        className="flex-1 overflow-y-auto px-4 py-4 flex flex-col gap-4"
+        style={{ WebkitOverflowScrolling: "touch" }}
+      >
+        <ScriptField label="ХУК" hint="Первые 3 секунды — зачем смотреть дальше" value={hook} onChange={setHook} rows={3} />
+        <ScriptField label="ОСНОВНОЕ" hint="Суть, по шагам" value={body} onChange={setBody} rows={12} />
+        <ScriptField label="ФИНАЛ" hint="Вывод или призыв" value={cta} onChange={setCta} rows={3} />
 
         {fullText && (
           <button
@@ -804,40 +801,30 @@ function ScriptEditor({ item, updateContent }) {
             Скопировать целиком
           </button>
         )}
-        <div style={{ height: "40px" }} />
+        <div style={{ height: "60px" }} />
       </div>
     </div>
   );
 }
 
-/* Одно поле сценария — растёт под текст, не обрезает */
-function ScriptField({ label, hint, value, onChange, minHeight }) {
-  const ref = useRef(null);
-
-  // Автовысота: textarea тянется под содержимое
-  useEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    el.style.height = "auto";
-    el.style.height = `${Math.max(minHeight, el.scrollHeight)}px`;
-  }, [value, minHeight]);
-
+/* Поле сценария. Фиксированное число строк — без автоподгонки высоты:
+   именно она дёргала скролл вверх-вниз на каждом символе. */
+function ScriptField({ label, hint, value, onChange, rows }) {
   return (
     <div className="flex flex-col gap-1.5">
       <span className="text-[10px]" style={{ color: "#635a75", letterSpacing: "0.1em" }}>{label}</span>
       <textarea
-        ref={ref}
-        value={value || ""}
+        value={value}
         onChange={(e) => onChange(e.target.value)}
         placeholder={hint}
-        className="px-3.5 py-3 rounded-xl text-sm outline-none resize-none w-full"
+        rows={rows}
+        className="px-3.5 py-3 rounded-xl text-sm outline-none w-full"
         style={{
           background: "#17092A",
           border: "1px solid #2E1B47",
           color: "#F0EEF5",
           lineHeight: 1.7,
-          minHeight: `${minHeight}px`,
-          overflow: "hidden",
+          resize: "vertical",
         }}
       />
     </div>
