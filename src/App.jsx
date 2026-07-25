@@ -1,4 +1,5 @@
 import React, { createContext, useContext, useState, useMemo, useEffect, useRef } from "react";
+import { createPortal } from "react-dom";
 import CONFIG from "./config/brand";
 import { StoreProvider, useStore } from "./hooks/useStore";
 
@@ -759,7 +760,9 @@ function ScriptModal({ title, initial, onClose }) {
     navigator.clipboard?.writeText(text);
   };
 
-  return (
+  // Портал в body: модалка вне дерева карточки, поэтому перерисовки
+  // карточки её не трогают и клавиатура на iPhone не закрывается.
+  return createPortal(
     <div
       className="fixed inset-0 flex flex-col"
       style={{ background: "#0F0518", zIndex: 60, animation: "fadeIn 0.15s ease" }}
@@ -803,7 +806,8 @@ function ScriptModal({ title, initial, onClose }) {
         )}
         <div style={{ height: "60px" }} />
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }
 
