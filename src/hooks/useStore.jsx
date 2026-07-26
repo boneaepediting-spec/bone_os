@@ -78,6 +78,13 @@ const seedInspiration = [
   { id: "insp3", title: "Grand reveal — angel sounds", tags: ["comp", "sound"], link: "https://youtu.be/V0?t=928", note: "" },
 ];
 
+const seedGoals = [
+  { id: "goal1", title: "1000 подписчиков в Telegram", metric: "tg", target: 1000, current: 0 },
+  { id: "goal2", title: "30 видео за сезон", metric: "videos_published", target: 30, current: 0 },
+  { id: "goal3", title: "100 000 просмотров", metric: "total_views", target: 100000, current: 0 },
+  { id: "goal4", title: "$10 000 заработать", metric: "earned", target: 10000, current: 0 },
+];
+
 const seedUpgrades = [
   { id: "u1", title: "Автоподтягивание просмотров из TikTok", note: "Чтобы не вбивать вручную", priority: "want", status: "Идея", date: "2026-07-18" },
 ];
@@ -134,6 +141,9 @@ function StoreProvider({ children }) {
   const [upgrades, setUpgrades] = useState([]);
   const [audienceGoals, setAudienceGoals] = useState({ tg: 1000, ig: 1000, tt: null, yt: null });
   const [contentGoals, setContentGoals] = useState({ videos: 30, views: 100000 });
+  // Пользовательские цели — любые, которые заводит сам.
+  // metric: откуда берётся факт (auto-источник или "manual")
+  const [goals, setGoals] = useState([]);
   // Цели на неделю: { videos: 3, tg_posts: 3, ... } — редактируются
   const [weeklyTargets, setWeeklyTargets] = useState(
     Object.fromEntries(CONFIG.weeklyGoals.map((g) => [g.id, g.target]))
@@ -163,6 +173,7 @@ function StoreProvider({ children }) {
     upgrades: [upgrades, setUpgrades],
     audienceGoals: [audienceGoals, setAudienceGoals],
     contentGoals: [contentGoals, setContentGoals],
+    goals: [goals, setGoals],
     weeklyTargets: [weeklyTargets, setWeeklyTargets],
     weeklyManual: [weeklyManual, setWeeklyManual],
   };
@@ -194,6 +205,7 @@ function StoreProvider({ children }) {
     inspiration: seedInspiration,
     resources: seedResources,
     upgrades: seedUpgrades,
+    goals: seedGoals,
   };
 
   // Загрузка при старте
@@ -240,7 +252,7 @@ function StoreProvider({ children }) {
     return () => clearTimeout(saveTimer.current);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [content, audience, tgPosts, projects, ideas, reflections, trends,
-      insights, retention, outreach, inspiration, resources, upgrades, audienceGoals, contentGoals, weeklyTargets, weeklyManual, isLoaded]);
+      insights, retention, outreach, inspiration, resources, upgrades, audienceGoals, contentGoals, goals, weeklyTargets, weeklyManual, isLoaded]);
 
   const reconnectStorage = async () => {
     const ok = await retryCloud();
@@ -451,6 +463,13 @@ function StoreProvider({ children }) {
       [weekKey]: { ...(prev[weekKey] || {}), [goalId]: value === "" ? 0 : Number(value) },
     }));
 
+  const addGoal = (goal) =>
+    setGoals((prev) => [...prev, { id: `goal${Date.now()}`, current: 0, ...goal }]);
+  const updateGoal = (id, patch) =>
+    setGoals((prev) => prev.map((g) => (g.id === id ? { ...g, ...patch } : g)));
+  const removeGoal = (id) =>
+    setGoals((prev) => prev.filter((g) => g.id !== id));
+
   const setContentGoal = (key, value) =>
     setContentGoals((prev) => ({ ...prev, [key]: value === "" || value === null ? null : Number(value) }));
 
@@ -507,6 +526,7 @@ function StoreProvider({ children }) {
     upgrades, addUpgrade, updateUpgrade, removeUpgrade,
     audienceGoals, setAudienceGoal,
     contentGoals, setContentGoal,
+    goals, addGoal, updateGoal, removeGoal,
     weeklyTargets, setWeeklyTarget,
     weeklyManual, setWeeklyManualValue,
     updateAudienceEntry, removeAudienceEntry,
