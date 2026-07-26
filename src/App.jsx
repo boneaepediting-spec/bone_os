@@ -327,11 +327,12 @@ function LinkAction({ onClick, children, color = "#9146FF" }) {
 function Card({ children, className = "", style = {} }) {
   return (
     <div
-      className={`rounded-2xl border card-hover ${className}`}
+      className={`border card-hover ${className}`}
       style={{
-        background: "linear-gradient(160deg, #1D1030 0%, #180C29 100%)",
-        borderColor: "#2E1B47",
-        boxShadow: "0 1px 3px rgba(0,0,0,0.3), inset 0 1px 0 rgba(255,255,255,0.02)",
+        background: "#17102A",
+        borderColor: "rgba(255,255,255,0.06)",
+        borderRadius: "20px",
+        boxShadow: "0 1px 2px rgba(0,0,0,0.2)",
         ...style,
       }}
     >
@@ -366,8 +367,8 @@ function Badge({ children, color = "#9B93AB", bg = "#2E1B47" }) {
 /* ============================================================
    DASHBOARD
    ============================================================ */
-function Dashboard() {
-  const { content, projects, audience, audienceGoals, contentGoals } = useStore();
+function Dashboard({ onGoTab }) {
+  const { content, projects, audience, audienceGoals, goals } = useStore();
   const latestAudience = [...audience].sort((a, b) => new Date(a.date) - new Date(b.date)).slice(-1)[0] || { tt: 0, tg: 0, yt: 0, ig: 0 };
   const published = content.filter((c) => c.status === "Опубликовано").length;
   const daysLeft = daysUntil(CONFIG.brand.deadline);
@@ -448,34 +449,39 @@ function Dashboard() {
         );
       })()}
 
-      {/* Цели контента — видео и просмотры */}
-      {(() => {
-        const publishedCount = content.filter((c) => c.status === "Опубликовано").length;
-        const totalViews = content.reduce((s, c) => s + (Number(c.views) || 0), 0);
-        const vGoal = contentGoals.videos || 0;
-        const viewGoal = contentGoals.views || 0;
+      {/* Активные цели — из вкладки Цели */}
+      {goals.length > 0 && (() => {
+        const ctx = { content, audience, projects };
+        const active = goals
+          .map((g) => {
+            const meta = CONFIG.goalMetrics.find((m) => m.id === g.metric) || {};
+            const actual = computeGoalActual(g, ctx);
+            const target = Number(g.target) || 0;
+            const pct = target ? Math.min(100, Math.round((actual / target) * 100)) : 0;
+            return { ...g, meta, actual, target, pct };
+          })
+          .sort((a, b) => a.pct - b.pct)
+          .slice(0, 3);
         return (
-          <Card className="p-4 mx-1">
-            <div className="text-sm font-medium mb-3" style={{ color: "#F0EEF5" }}>Цели контента</div>
+          <Card className="p-5 mx-1">
+            <div className="flex items-center justify-between mb-4">
+              <span className="text-[17px] font-semibold" style={{ color: "#F5F3F7" }}>Цели</span>
+              <button onClick={() => onGoTab && onGoTab("goals")} className="text-[13px]" style={{ color: "#9146FF" }}>Все →</button>
+            </div>
             <div className="flex flex-col gap-4">
-              <div>
-                <div className="flex justify-between items-baseline mb-1.5">
-                  <span className="text-xs" style={{ color: "#9B93AB" }}>Опубликовано видео</span>
-                  <span className="num text-sm" style={{ color: "#F0EEF5" }}>
-                    {publishedCount}{vGoal ? <span style={{ color: "#635a75" }}> / {vGoal}</span> : ""}
-                  </span>
+              {active.map((g) => (
+                <div key={g.id}>
+                  <div className="flex justify-between items-baseline mb-1.5">
+                    <span className="text-[14px]" style={{ color: "#C9C2D6" }}>{g.title}</span>
+                    <span className="num text-[14px]" style={{ color: "#F5F3F7" }}>
+                      {g.meta.unit === "$" ? "$" : ""}{g.actual.toLocaleString()}<span style={{ color: "#6B6478" }}> / {g.target.toLocaleString()}</span>
+                    </span>
+                  </div>
+                  <div className="w-full rounded-full overflow-hidden" style={{ height: "7px", background: "rgba(255,255,255,0.06)" }}>
+                    <div className="h-full rounded-full transition-all duration-500" style={{ width: `${g.pct}%`, background: g.pct >= 100 ? "#3D9A5C" : "#9146FF" }} />
+                  </div>
                 </div>
-                {vGoal > 0 && <ProgressBar value={publishedCount} max={vGoal} color="#5FA86E" />}
-              </div>
-              <div>
-                <div className="flex justify-between items-baseline mb-1.5">
-                  <span className="text-xs" style={{ color: "#9B93AB" }}>Просмотры всего</span>
-                  <span className="num text-sm" style={{ color: "#F0EEF5" }}>
-                    {totalViews.toLocaleString()}{viewGoal ? <span style={{ color: "#635a75" }}> / {viewGoal.toLocaleString()}</span> : ""}
-                  </span>
-                </div>
-                {viewGoal > 0 && <ProgressBar value={totalViews} max={viewGoal} color="#9146FF" />}
-              </div>
+              ))}
             </div>
           </Card>
         );
@@ -1922,131 +1928,196 @@ function TelegramHub() {
   const { tgPosts, addTgPost, updateTgPost, removeTgPost } = useStore();
   const [showForm, setShowForm] = useState(false);
   const [filterTag, setFilterTag] = useState("all");
-  const [form, setForm] = useState({ title: "", tagId: CONFIG.tgTags[0].id, status: CONFIG.tgStatuses[0], date: "" });
+  const today = new Date().toISOString().slice(0, 10);
+  const [form, setForm] = useState({ title: "", tagId: CONFIG.tgTags[0].id, status: "Опубликовано", date: today, reach: "" });
 
+  const tagById = (id) => CONFIG.tgTags.find((t) => t.id === id);
   const filtered = filterTag === "all" ? tgPosts : tgPosts.filter((p) => p.tagId === filterTag);
+  const sorted = [...filtered].sort((a, b) => new Date(b.date || 0) - new Date(a.date || 0));
+
+  const publishedCount = tgPosts.filter((p) => p.status === "Опубликовано").length;
 
   const submit = () => {
     if (!form.title.trim()) return;
-    addTgPost(form);
-    setForm({ title: "", tagId: CONFIG.tgTags[0].id, status: CONFIG.tgStatuses[0], date: "" });
+    addTgPost({ ...form, reach: form.reach === "" ? 0 : Number(form.reach) });
+    setForm({ title: "", tagId: CONFIG.tgTags[0].id, status: "Опубликовано", date: today, reach: "" });
     setShowForm(false);
   };
 
-  const tagById = (id) => CONFIG.tgTags.find((t) => t.id === id);
-
   return (
-    <div className="flex flex-col gap-4 pb-24">
+    <div className="flex flex-col gap-5 pb-24">
       <div className="flex items-center justify-between px-1">
-        <h1 className="text-xl font-semibold" style={{ color: "#EDEDEF" }}>
-          Telegram
-        </h1>
+        <div>
+          <h1 style={{ color: "#F5F3F7" }}>Telegram</h1>
+          <p className="text-[14px] mt-0.5" style={{ color: "#8A8296" }}>
+            <span className="num">{publishedCount}</span> постов опубликовано
+          </p>
+        </div>
         <button
           onClick={() => setShowForm((s) => !s)}
-          className="text-sm px-3 py-1.5 rounded-lg font-medium"
-          style={{ background: "#9146FF", color: "#0F0518" }}
+          className="text-[15px] px-4 py-2 rounded-full font-semibold"
+          style={{ background: "#9146FF", color: "#fff" }}
         >
-          {showForm ? "Закрыть" : "+ Идея"}
+          {showForm ? "Закрыть" : "+ Пост"}
         </button>
       </div>
 
       {showForm && (
-        <Card className="p-4 mx-1 flex flex-col gap-3">
+        <Card className="p-5 mx-0.5 flex flex-col gap-3.5">
           <input
+            autoFocus
             placeholder="О чём пост"
             value={form.title}
             onChange={(e) => setForm({ ...form, title: e.target.value })}
-            className="px-3 py-2 rounded-lg text-sm outline-none"
-            style={{ background: "#0F0518", border: "1px solid #3A2459", color: "#EDEDEF" }}
+            className="px-4 py-3 rounded-2xl text-[15px] outline-none"
+            style={{ background: "#0F0518", border: "1px solid rgba(255,255,255,0.08)", color: "#F5F3F7" }}
           />
-          <div className="grid grid-cols-2 gap-2">
-            <select
-              value={form.tagId}
-              onChange={(e) => setForm({ ...form, tagId: e.target.value })}
-              className="px-3 py-2 rounded-lg text-sm outline-none"
-              style={{ background: "#0F0518", border: "1px solid #3A2459", color: "#EDEDEF" }}
-            >
-              {CONFIG.tgTags.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}
-            </select>
-            <input
-              type="date"
-              value={form.date}
-              onChange={(e) => setForm({ ...form, date: e.target.value })}
-              className="px-3 py-2 rounded-lg text-sm outline-none"
-              style={{ background: "#0F0518", border: "1px solid #3A2459", color: "#EDEDEF" }}
-            />
+
+          {/* Тег */}
+          <div className="flex flex-col gap-1.5">
+            <span className="text-[11px] px-1" style={{ color: "#6B6478", letterSpacing: "0.04em" }}>РУБРИКА</span>
+            <div className="flex gap-1.5 flex-wrap">
+              {CONFIG.tgTags.map((t) => {
+                const on = form.tagId === t.id;
+                return (
+                  <button
+                    key={t.id}
+                    onClick={() => setForm({ ...form, tagId: t.id })}
+                    className="text-[13px] px-3.5 py-2 rounded-full"
+                    style={{
+                      background: on ? t.color : "#0F0518",
+                      color: on ? "#fff" : "#8A8296",
+                      border: `1px solid ${on ? t.color : "rgba(255,255,255,0.08)"}`,
+                      fontWeight: on ? 600 : 500,
+                    }}
+                  >
+                    {t.label}
+                  </button>
+                );
+              })}
+            </div>
           </div>
-          <button
-            onClick={submit}
-            className="text-sm px-3 py-2 rounded-lg font-medium mt-1"
-            style={{ background: "#5FA86E", color: "#0F0518" }}
-          >
-            Сохранить
+
+          <div className="grid grid-cols-2 gap-2.5">
+            <div className="flex flex-col gap-1.5">
+              <span className="text-[11px] px-1" style={{ color: "#6B6478", letterSpacing: "0.04em" }}>ДАТА</span>
+              <input
+                type="date"
+                value={form.date}
+                onChange={(e) => setForm({ ...form, date: e.target.value })}
+                className="px-4 py-3 rounded-2xl text-[15px] outline-none num"
+                style={{ background: "#0F0518", border: "1px solid rgba(255,255,255,0.08)", color: "#F5F3F7" }}
+              />
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <span className="text-[11px] px-1" style={{ color: "#6B6478", letterSpacing: "0.04em" }}>ОХВАТ</span>
+              <NumInput
+                placeholder="0"
+                value={form.reach}
+                onCommit={(v) => setForm((f) => ({ ...f, reach: v }))}
+                className="px-4 py-3 rounded-2xl text-[15px] outline-none num w-full"
+                style={{ background: "#0F0518", border: "1px solid rgba(255,255,255,0.08)", color: "#F5F3F7" }}
+              />
+            </div>
+          </div>
+
+          <div className="flex gap-1.5">
+            {CONFIG.tgStatuses.map((st) => {
+              const on = form.status === st;
+              return (
+                <button
+                  key={st}
+                  onClick={() => setForm({ ...form, status: st })}
+                  className="flex-1 text-[13px] py-2.5 rounded-xl"
+                  style={{
+                    background: on ? "#9146FF" : "#0F0518",
+                    color: on ? "#fff" : "#8A8296",
+                    border: `1px solid ${on ? "#9146FF" : "rgba(255,255,255,0.08)"}`,
+                    fontWeight: on ? 600 : 500,
+                  }}
+                >
+                  {st}
+                </button>
+              );
+            })}
+          </div>
+
+          <button onClick={submit} className="text-[15px] px-4 py-3 rounded-2xl font-semibold" style={{ background: "#3D9A5C", color: "#fff" }}>
+            Сохранить пост
           </button>
         </Card>
       )}
 
-      <div className="flex gap-2 px-1 overflow-x-auto pb-1">
+      {/* Фильтр по рубрикам */}
+      <div className="flex gap-2 px-1 overflow-x-auto tabs-scroll">
         <button
           onClick={() => setFilterTag("all")}
-          className="text-xs px-3 py-1.5 rounded-full whitespace-nowrap"
-          style={{ background: filterTag === "all" ? "#9146FF" : "#3A2459", color: filterTag === "all" ? "#0F0518" : "#8A8A8F" }}
+          className="text-[13px] px-3.5 py-1.5 rounded-full whitespace-nowrap"
+          style={{ background: filterTag === "all" ? "#9146FF" : "rgba(255,255,255,0.06)", color: filterTag === "all" ? "#fff" : "#8A8296" }}
         >
-          Все
+          Все ({tgPosts.length})
         </button>
-        {CONFIG.tgTags.map((t) => (
-          <button
-            key={t.id}
-            onClick={() => setFilterTag(t.id)}
-            className="text-xs px-3 py-1.5 rounded-full whitespace-nowrap"
-            style={{ background: filterTag === t.id ? t.color : "#3A2459", color: filterTag === t.id ? "#0F0518" : "#8A8A8F" }}
-          >
-            {t.label}
-          </button>
-        ))}
+        {CONFIG.tgTags.map((t) => {
+          const cnt = tgPosts.filter((p) => p.tagId === t.id).length;
+          return (
+            <button
+              key={t.id}
+              onClick={() => setFilterTag(t.id)}
+              className="text-[13px] px-3.5 py-1.5 rounded-full whitespace-nowrap"
+              style={{ background: filterTag === t.id ? t.color : "rgba(255,255,255,0.06)", color: filterTag === t.id ? "#fff" : "#8A8296" }}
+            >
+              {t.label} ({cnt})
+            </button>
+          );
+        })}
       </div>
 
-      <div className="flex flex-col gap-2 px-1">
-        {filtered.map((p) => {
-          const tag = tagById(p.tagId);
+      {/* Лента постов */}
+      <div className="flex flex-col gap-3">
+        {sorted.map((post) => {
+          const tag = tagById(post.tagId);
           return (
-            <Card key={p.id} className="p-3">
+            <Card key={post.id} className="p-4 mx-0.5">
               <div className="flex justify-between items-start gap-2">
-                <div className="flex flex-col gap-1 flex-1">
+                <div className="flex flex-col gap-1.5 flex-1 min-w-0">
                   <EditableTitle
-                    value={p.title}
-                    onSave={(v) => updateTgPost(p.id, { title: v })}
-                    className="text-sm font-medium"
-                    style={{ color: "#EDEDEF" }}
+                    value={post.title}
+                    onSave={(v) => updateTgPost(post.id, { title: v })}
+                    className="text-[16px] font-semibold"
+                    style={{ color: "#F5F3F7" }}
                   />
                   <div className="flex items-center gap-2 flex-wrap">
-                    <Badge color={tag?.color}>{tag?.label}</Badge>
-                    {p.date && <span className="text-xs num" style={{ color: "#5A5A5F" }}>{p.date}</span>}
+                    {tag && (
+                      <span className="text-[12px] px-2.5 py-0.5 rounded-full" style={{ background: `${tag.color}22`, color: tag.color, fontWeight: 600 }}>
+                        {tag.label}
+                      </span>
+                    )}
+                    {post.date && <span className="num text-[12px]" style={{ color: "#6B6478" }}>{post.date}</span>}
+                    {post.status !== "Опубликовано" && (
+                      <span className="text-[11px] px-2 py-0.5 rounded-full" style={{ background: "rgba(217,160,59,0.15)", color: "#D9A03B" }}>
+                        {post.status}
+                      </span>
+                    )}
                   </div>
                 </div>
-                <DeleteButton onDelete={() => removeTgPost(p.id)} itemName="этот пост" />
+                <DeleteButton onDelete={() => removeTgPost(post.id)} itemName="этот пост" />
               </div>
-              <div className="flex gap-1.5 mt-2">
-                {CONFIG.tgStatuses.map((s) => (
-                  <button
-                    key={s}
-                    onClick={() => updateTgPost(p.id, { status: s })}
-                    className="text-xs px-2 py-1 rounded-md whitespace-nowrap"
-                    style={{
-                      background: p.status === s ? "#9146FF" : "#0F0518",
-                      color: p.status === s ? "#0F0518" : "#8A8A8F",
-                      border: "1px solid #3A2459",
-                    }}
-                  >
-                    {s}
-                  </button>
-                ))}
+
+              {/* Охват */}
+              <div className="flex items-center gap-2 mt-3">
+                <span className="text-[12px]" style={{ color: "#6B6478" }}>Охват</span>
+                <NumInput
+                  value={post.reach ?? 0}
+                  onCommit={(v) => updateTgPost(post.id, { reach: Number(v) || 0 })}
+                  className="num text-[15px] rounded-xl outline-none px-3 py-1.5 flex-1"
+                  style={{ background: "#0F0518", border: "1px solid rgba(255,255,255,0.08)", color: "#F5F3F7" }}
+                />
               </div>
             </Card>
           );
         })}
-        {filtered.length === 0 && (
-          <EmptyState icon="✈️" title="Нет постов" hint="Telegram — твой главный актив. Накидай инсайтов и кейсов." />
+        {sorted.length === 0 && (
+          <EmptyState icon="✈" title="Пока нет постов" hint="Вышел пост в Telegram — жми «+ Пост» и запиши, о чём он и какой охват." />
         )}
       </div>
     </div>
@@ -2709,6 +2780,166 @@ function TrendRadar() {
 /* ============================================================
    GOALS & REFLECTION
    ============================================================ */
+/* ============================================================
+   ЦЕЛИ — гибкие, любые. Факт считается из данных или вручную.
+   ============================================================ */
+function computeGoalActual(goal, ctx) {
+  const { content, audience, projects } = ctx;
+  const latest = [...audience].sort((a, b) => new Date(a.date) - new Date(b.date)).slice(-1)[0] || {};
+  switch (goal.metric) {
+    case "tg": return Number(latest.tg) || 0;
+    case "ig": return Number(latest.ig) || 0;
+    case "tt": return Number(latest.tt) || 0;
+    case "yt": return Number(latest.yt) || 0;
+    case "videos_published": return content.filter((c) => c.status === "Опубликовано").length;
+    case "total_views": return content.reduce((s, c) => s + (Number(c.views) || 0), 0);
+    case "earned": return projects.filter((p) => p.paid).reduce((s, p) => s + (Number(p.payment) || 0), 0);
+    case "clients": return new Set(projects.filter((p) => p.paid).map((p) => p.client)).size;
+    default: return Number(goal.current) || 0; // manual
+  }
+}
+
+function Goals() {
+  const { goals, addGoal, updateGoal, removeGoal, content, audience, projects } = useStore();
+  const [showForm, setShowForm] = useState(false);
+  const [form, setForm] = useState({ title: "", metric: "manual", target: "" });
+
+  const ctx = { content, audience, projects };
+
+  const metricMeta = (id) => CONFIG.goalMetrics.find((m) => m.id === id) || CONFIG.goalMetrics[CONFIG.goalMetrics.length - 1];
+
+  const enriched = goals.map((g) => {
+    const meta = metricMeta(g.metric);
+    const actual = computeGoalActual(g, ctx);
+    const target = Number(g.target) || 0;
+    const pct = target ? Math.min(100, Math.round((actual / target) * 100)) : 0;
+    return { ...g, meta, actual, target, pct, done: target > 0 && actual >= target };
+  });
+
+  const submit = () => {
+    if (!form.title.trim() || !form.target) return;
+    addGoal({ title: form.title, metric: form.metric, target: Number(form.target), current: 0 });
+    setForm({ title: "", metric: "manual", target: "" });
+    setShowForm(false);
+  };
+
+  return (
+    <div className="flex flex-col gap-5 pb-24">
+      <div className="flex items-center justify-between px-1">
+        <h1 style={{ color: "#F5F3F7" }}>Цели</h1>
+        <button
+          onClick={() => setShowForm((s) => !s)}
+          className="text-[15px] px-4 py-2 rounded-full font-semibold"
+          style={{ background: "#9146FF", color: "#fff" }}
+        >
+          {showForm ? "Закрыть" : "+ Цель"}
+        </button>
+      </div>
+
+      {showForm && (
+        <Card className="p-5 mx-0.5 flex flex-col gap-3.5">
+          <input
+            autoFocus
+            placeholder="Название цели — например, 50 видео на YouTube"
+            value={form.title}
+            onChange={(e) => setForm({ ...form, title: e.target.value })}
+            className="px-4 py-3 rounded-2xl text-[15px] outline-none"
+            style={{ background: "#0F0518", border: "1px solid rgba(255,255,255,0.08)", color: "#F5F3F7" }}
+          />
+          <div className="flex flex-col gap-1.5">
+            <span className="text-[11px] px-1" style={{ color: "#6B6478", letterSpacing: "0.04em" }}>ЧТО СЧИТАЕМ</span>
+            <select
+              value={form.metric}
+              onChange={(e) => setForm({ ...form, metric: e.target.value })}
+              className="px-4 py-3 rounded-2xl text-[15px] outline-none"
+              style={{ background: "#0F0518", border: "1px solid rgba(255,255,255,0.08)", color: "#F5F3F7" }}
+            >
+              {CONFIG.goalMetrics.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
+            </select>
+          </div>
+          <div className="flex flex-col gap-1.5">
+            <span className="text-[11px] px-1" style={{ color: "#6B6478", letterSpacing: "0.04em" }}>ЦЕЛЬ (ЧИСЛО)</span>
+            <NumInput
+              placeholder="50"
+              value={form.target}
+              onCommit={(v) => setForm((f) => ({ ...f, target: v }))}
+              className="px-4 py-3 rounded-2xl text-[15px] outline-none num w-full"
+              style={{ background: "#0F0518", border: "1px solid rgba(255,255,255,0.08)", color: "#F5F3F7" }}
+            />
+          </div>
+          <button onClick={submit} className="text-[15px] px-4 py-3 rounded-2xl font-semibold" style={{ background: "#3D9A5C", color: "#fff" }}>
+            Создать цель
+          </button>
+        </Card>
+      )}
+
+      <div className="flex flex-col gap-3">
+        {enriched.map((g) => (
+          <Card key={g.id} className="p-5 mx-0.5" style={g.done ? { borderColor: "rgba(61,154,92,0.35)" } : {}}>
+            <div className="flex items-start justify-between gap-3 mb-3">
+              <div className="flex flex-col gap-0.5 flex-1 min-w-0">
+                <div className="flex items-center gap-2">
+                  {g.done && <span style={{ color: "#3D9A5C", fontSize: "15px" }}>✓</span>}
+                  <EditableTitle
+                    value={g.title}
+                    onSave={(v) => updateGoal(g.id, { title: v })}
+                    className="text-[17px] font-semibold"
+                    style={{ color: g.done ? "#3D9A5C" : "#F5F3F7" }}
+                  />
+                </div>
+                <span className="text-[12px]" style={{ color: "#6B6478" }}>
+                  {g.meta.auto ? `авто · ${g.meta.label}` : "ручной счётчик"}
+                </span>
+              </div>
+              <DeleteButton onDelete={() => removeGoal(g.id)} itemName="эту цель" />
+            </div>
+
+            <div className="flex items-baseline gap-2 mb-2.5">
+              <span className="num text-[26px]" style={{ color: g.done ? "#3D9A5C" : "#F5F3F7", lineHeight: 1 }}>
+                {g.meta.unit === "$" ? "$" : ""}{g.actual.toLocaleString()}
+              </span>
+              <span className="num text-[15px]" style={{ color: "#6B6478" }}>
+                / {g.meta.unit === "$" ? "$" : ""}{g.target.toLocaleString()}
+              </span>
+              <span className="num text-[13px] ml-auto" style={{ color: g.done ? "#3D9A5C" : "#9146FF" }}>{g.pct}%</span>
+            </div>
+
+            <div className="w-full rounded-full overflow-hidden" style={{ height: "8px", background: "rgba(255,255,255,0.06)" }}>
+              <div className="h-full rounded-full transition-all duration-500" style={{ width: `${g.pct}%`, background: g.done ? "#3D9A5C" : "#9146FF" }} />
+            </div>
+
+            {/* Ручной счётчик — плюс/минус и ввод */}
+            {!g.meta.auto && (
+              <div className="flex items-center gap-2 mt-3">
+                <button
+                  onClick={() => updateGoal(g.id, { current: Math.max(0, (Number(g.current) || 0) - 1) })}
+                  className="rounded-full flex items-center justify-center text-lg"
+                  style={{ width: "40px", height: "40px", background: "#0F0518", border: "1px solid rgba(255,255,255,0.08)", color: "#F5F3F7" }}
+                >−</button>
+                <NumInput
+                  value={g.current ?? 0}
+                  onCommit={(v) => updateGoal(g.id, { current: Number(v) || 0 })}
+                  className="num text-center text-[17px] rounded-2xl outline-none flex-1"
+                  style={{ background: "#0F0518", border: "1px solid rgba(255,255,255,0.08)", color: "#F5F3F7", height: "40px" }}
+                />
+                <button
+                  onClick={() => updateGoal(g.id, { current: (Number(g.current) || 0) + 1 })}
+                  className="rounded-full flex items-center justify-center text-lg"
+                  style={{ width: "40px", height: "40px", background: "#9146FF", color: "#fff" }}
+                >+</button>
+              </div>
+            )}
+          </Card>
+        ))}
+
+        {enriched.length === 0 && (
+          <EmptyState icon="◎" title="Пока нет целей" hint="Добавь любую цель: рост подписчиков, число видео, просмотры или свой счётчик." />
+        )}
+      </div>
+    </div>
+  );
+}
+
 function GoalsReflection() {
   const { reflections, addReflection, removeReflection, content, audience, audienceGoals, setAudienceGoal, contentGoals, setContentGoal, retention, addRetention, removeRetention } = useStore();
   const [note, setNote] = useState("");
@@ -2735,54 +2966,9 @@ function GoalsReflection() {
   return (
     <div className="flex flex-col gap-4 pb-24">
       <div className="px-1">
-        <h1 className="text-xl font-semibold" style={{ color: "#EDEDEF" }}>
-          Цели и рефлексия
-        </h1>
-        <p className="text-sm mt-1" style={{ color: "#8A8A8F" }}>{daysLeft} дней до 31 авг</p>
+        <h1 style={{ color: "#F5F3F7" }}>Дневник</h1>
+        <p className="text-[15px] mt-1" style={{ color: "#8A8296" }}>Выводы, рефлексия и разборы контента</p>
       </div>
-
-      <Card className="p-4 mx-1">
-        <div className="text-sm font-medium mb-3" style={{ color: "#F0EEF5" }}>Мои цели</div>
-        <div className="flex flex-col gap-3">
-          <div className="flex items-center justify-between gap-3">
-            <span className="text-xs" style={{ color: "#9B93AB" }}>Видео за сезон</span>
-            <NumInput
-              value={contentGoals.videos ?? ""}
-              onCommit={(v) => setContentGoal("videos", v)}
-              className="px-3 py-2 rounded-lg text-sm outline-none num w-28 text-right"
-              style={{ background: "#0F0518", border: "1px solid #2E1B47", color: "#F0EEF5" }}
-            />
-          </div>
-          <div className="flex items-center justify-between gap-3">
-            <span className="text-xs" style={{ color: "#9B93AB" }}>Просмотры всего</span>
-            <NumInput
-              value={contentGoals.views ?? ""}
-              onCommit={(v) => setContentGoal("views", v)}
-              className="px-3 py-2 rounded-lg text-sm outline-none num w-28 text-right"
-              style={{ background: "#0F0518", border: "1px solid #2E1B47", color: "#F0EEF5" }}
-            />
-          </div>
-          <div className="flex items-center justify-between gap-3">
-            <span className="text-xs" style={{ color: "#9146FF" }}>Telegram</span>
-            <NumInput
-              value={audienceGoals.tg ?? ""}
-              onCommit={(v) => setAudienceGoal("tg", v)}
-              className="px-3 py-2 rounded-lg text-sm outline-none num w-28 text-right"
-              style={{ background: "#0F0518", border: "1px solid #2E1B47", color: "#F0EEF5" }}
-            />
-          </div>
-          <div className="flex items-center justify-between gap-3">
-            <span className="text-xs" style={{ color: "#5FA86E" }}>Instagram</span>
-            <NumInput
-              value={audienceGoals.ig ?? ""}
-              onCommit={(v) => setAudienceGoal("ig", v)}
-              className="px-3 py-2 rounded-lg text-sm outline-none num w-28 text-right"
-              style={{ background: "#0F0518", border: "1px solid #2E1B47", color: "#F0EEF5" }}
-            />
-          </div>
-          <p className="text-[10px]" style={{ color: "#635a75" }}>Пусто = без цели. Прогресс виден на «Сегодня».</p>
-        </div>
-      </Card>
 
       <Card className="p-4 mx-1 flex flex-col gap-3">
         <div className="text-sm font-medium" style={{ color: "#EDEDEF" }}>Новая заметка</div>
@@ -3730,6 +3916,7 @@ const TABS = [
   { id: "dashboard", label: "Сегодня", icon: "◉", group: "Обзор" },
   { id: "weekly", label: "Неделя", icon: "✓", group: "Обзор" },
   { id: "goals", label: "Цели", icon: "◎", group: "Обзор" },
+  { id: "journal", label: "Дневник", icon: "✎", group: "Обзор" },
 
   { id: "planner", label: "Контент", icon: "▦", group: "Контент" },
   { id: "inspiration", label: "Вдохновение", icon: "✨", group: "Контент" },
@@ -3858,16 +4045,16 @@ function BoneOSInner() {
         /* Мягкое свечение активного элемента */
         .glow { box-shadow: 0 0 0 1px rgba(145,70,255,0.25), 0 6px 20px rgba(145,70,255,0.18); }
 
-        h1 { font-size: 24px; font-weight: 600; letter-spacing: -0.03em; }
-        @media (min-width: 768px) { h1 { font-size: 28px; } }
+        h1 { font-size: 30px; font-weight: 700; letter-spacing: -0.03em; }
+        @media (min-width: 768px) { h1 { font-size: 34px; } }
 
         @media (min-width: 768px) {
           .desktop-nav { display: flex; }
           .mobile-nav { display: none; }
-          .content-area { max-width: 760px; margin: 0 auto; padding: 44px 36px; }
+          .content-area { max-width: 720px; margin: 0 auto; padding: 48px 40px; }
         }
         @media (min-width: 1200px) {
-          .content-area { max-width: 900px; }
+          .content-area { max-width: 820px; }
         }
       `}</style>
 
@@ -3924,14 +4111,15 @@ function BoneOSInner() {
         className="content-area flex-1 overflow-y-auto px-3 pt-5 max-w-md mx-auto w-full md:max-w-none md:mx-0"
         style={{ paddingTop: "max(20px, env(safe-area-inset-top))" }}
       >
-        {tab === "dashboard" && <Dashboard />}
+        {tab === "dashboard" && <Dashboard onGoTab={setTab} />}
         {tab === "planner" && <ContentPlanner />}
         {tab === "weekly" && <WeeklySystem />}
         {tab === "audience" && <AudienceTracker />}
         {tab === "telegram" && <TelegramHub />}
         {tab === "projects" && <ProjectsClients />}
         {tab === "trends" && <TrendRadar />}
-        {tab === "goals" && <GoalsReflection />}
+        {tab === "goals" && <Goals />}
+        {tab === "journal" && <GoalsReflection />}
         {tab === "inspiration" && <InspirationBank />}
         {tab === "finances" && <Finances />}
         {tab === "resources" && <Resources />}
