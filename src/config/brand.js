@@ -20,6 +20,19 @@ const CONFIG = {
   //   tg_posts          — посты в Telegram за неделю (из вкладки Telegram)
   //   outreach_sent     — отправленные аутрич-сообщения (из вкладки Клиенты)
   //   manual            — вводишь цифру руками
+  // Источники факта для целей. auto — считается из данных, manual — вводишь сам.
+  goalMetrics: [
+    { id: "tg", label: "Подписчики Telegram", auto: true, unit: "" },
+    { id: "ig", label: "Подписчики Instagram", auto: true, unit: "" },
+    { id: "tt", label: "Подписчики TikTok", auto: true, unit: "" },
+    { id: "yt", label: "Подписчики YouTube", auto: true, unit: "" },
+    { id: "videos_published", label: "Опубликовано видео", auto: true, unit: "" },
+    { id: "total_views", label: "Просмотры всего", auto: true, unit: "" },
+    { id: "earned", label: "Заработано", auto: true, unit: "$" },
+    { id: "clients", label: "Клиентов", auto: true, unit: "" },
+    { id: "manual", label: "Свой счётчик (ввожу сам)", auto: false, unit: "" },
+  ],
+
   weeklyGoals: [
     { id: "videos", label: "Видео опубликовано", target: 3, source: "content_published" },
     { id: "tg_posts", label: "Постов в Telegram", target: 3, source: "tg_posts" },
