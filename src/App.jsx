@@ -42,6 +42,8 @@ const CONFIG = {
     { id: "total_views", label: "Просмотры всего", auto: true, unit: "" },
     { id: "earned", label: "Заработано", auto: true, unit: "$" },
     { id: "clients", label: "Клиентов", auto: true, unit: "" },
+    { id: "outreach_total", label: "Написал лидам (аутрич)", auto: true, unit: "" },
+    { id: "outreach_clients", label: "Лидов стали клиентами", auto: true, unit: "" },
     { id: "manual", label: "Свой счётчик (ввожу сам)", auto: false, unit: "" },
   ],
 
@@ -71,9 +73,10 @@ const CONFIG = {
   trendStatuses: ["Замечено", "В работе", "Использовано"],
   insightTags: ["Идея для видео", "Частый вопрос", "Похвала", "Критика"],
   outreachStatuses: [
-    { id: "new", label: "Не отправлял", color: "#5A5A5F" },
+    { id: "new", label: "Не отправлял", color: "#8A8296" },
     { id: "sent", label: "Отправил", color: "#6E9CD9" },
-    { id: "replied", label: "Ответили", color: "#5FA86E" },
+    { id: "replied", label: "Ответили", color: "#D9A03B" },
+    { id: "client", label: "Стал клиентом", color: "#3D9A5C" },
     { id: "rejected", label: "Отказ", color: "#D96E6E" },
   ],
   niches: ["Финансы", "Фитнес", "Бизнес", "Крипто", "Гейминг", "Обучение", "Lifestyle", "Тех", "Другое"],
@@ -469,8 +472,10 @@ function StoreProvider({ children }) {
 
   const [isLoaded, setIsLoaded] = useState(false);
   const [storageStatus, setStorageStatus] = useState('cloud');
+  const [lastSavedAt, setLastSavedAt] = useState(null);
   const saveTimer = useRef(null);
   const applyingRemote = useRef(false);
+  const lastLocalEdit = useRef(0);
 
   // Единый список полей — чтобы не перечислять 18 имён в трёх местах
   const fields = {
@@ -499,10 +504,17 @@ function StoreProvider({ children }) {
     Object.entries(fields).forEach(([key, [, setter]]) => {
       if (snapshot[key] !== undefined) setter(snapshot[key]);
     });
-    // Держим флаг чуть дольше дебаунса сохранения (700мс), чтобы
-    // применение чужого снапшота не улетело обратно как наше изменение,
-    // но при этом собственные правки после этого окна сохранялись нормально.
-    setTimeout(() => { applyingRemote.current = false; }, 250);
+    // Окно должно перекрывать дебаунс сохранения (700мс) + запас на сеть,
+    // иначе применённый снапшот успеет уйти обратно как «наше» изменение.
+    setTimeout(() => { applyingRemote.current = false; }, 900);
+  };
+
+  // Realtime-снапшот НЕ применяем, если пользователь только что что-то менял:
+  // иначе входящее эхо/чужой снапшот затирает свежий ввод (буквы «исчезают»).
+  const applyRemoteSafe = (snapshot) => {
+    const sinceLocalEdit = Date.now() - lastLocalEdit.current;
+    if (sinceLocalEdit < 2000) return; // идёт активный ввод — не трогаем состояние
+    applySnapshot(snapshot);
   };
 
   // Стартовое наполнение — применяется ТОЛЬКО при первом запуске,
@@ -545,7 +557,7 @@ function StoreProvider({ children }) {
 
   // Realtime: изменения с другого устройства прилетают сами
   useEffect(() => {
-    const unsub = subscribeToState((remote) => applySnapshot(remote));
+    const unsub = subscribeToState((remote) => applyRemoteSafe(remote));
     return unsub;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -556,13 +568,21 @@ function StoreProvider({ children }) {
   useEffect(() => {
     if (!isLoaded) return;
 
+    // Это изменение вызвано либо вводом пользователя, либо применением
+    // удалённого снапшота. Если НЕ применяем удалённое — значит правил
+    // пользователь, запоминаем время (защищает ввод от отката realtime).
+    if (!applyingRemote.current) lastLocalEdit.current = Date.now();
+
     if (saveTimer.current) clearTimeout(saveTimer.current);
     saveTimer.current = setTimeout(() => {
       if (applyingRemote.current) return; // это эхо чужого изменения — не пишем обратно
       const snapshot = Object.fromEntries(
         Object.entries(fields).map(([k, [v]]) => [k, v])
       );
-      saveState(snapshot).then(() => setStorageStatus(getStorageStatus()));
+      saveState(snapshot).then(() => {
+        setStorageStatus(getStorageStatus());
+        setLastSavedAt(Date.now());
+      });
     }, 700);
 
     return () => clearTimeout(saveTimer.current);
@@ -740,9 +760,12 @@ function StoreProvider({ children }) {
   const removeOutreach = (id) =>
     setOutreach((prev) => prev.filter((o) => o.id !== id));
 
-  // Лид согласился → превращаем в проект, убираем из аутрича
+  // Лид согласился → создаём проект, но аутрич ОСТАЁТСЯ в списке
+  // и помечается как «стал клиентом» (видна вся история работы с лидом).
   const convertToProject = (lead) => {
+    const projectId = `p${Date.now()}`;
     addProject({
+      id: projectId,
       client: lead.name,
       contact: lead.email || lead.channel,
       region: "Другое",
@@ -752,7 +775,8 @@ function StoreProvider({ children }) {
       payment: 0,
       currency: CONFIG.clientCurrencies[0],
     });
-    removeOutreach(lead.id);
+    // Помечаем аутрич как клиента и связываем со свежесозданным проектом
+    updateOutreach(lead.id, { status: "client", projectId });
   };
 
 
@@ -847,7 +871,7 @@ function StoreProvider({ children }) {
     weeklyManual, setWeeklyManualValue,
     updateAudienceEntry, removeAudienceEntry,
     isLoaded,
-    storageStatus, reconnectStorage,
+    storageStatus, reconnectStorage, lastSavedAt,
     exportData, importData,
     inspirationToIdea, trendToIdea, contentToRetention,
   };
@@ -1053,7 +1077,7 @@ function DeleteButton({ onDelete, itemName = "запись", className = "" }) {
   );
 }
 
-function EditableTitle({ value, onSave, className = "", style = {} }) {
+function EditableTitle({ value, onSave, className = "", style = {}, placeholder = "" }) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(value);
   const ref = useRef(null);
@@ -1068,9 +1092,9 @@ function EditableTitle({ value, onSave, className = "", style = {} }) {
   useEffect(() => setDraft(value), [value]);
 
   const save = () => {
-    const trimmed = draft.trim();
-    if (trimmed && trimmed !== value) onSave(trimmed);
-    else setDraft(value);
+    const trimmed = (draft || "").trim();
+    // Разрешаем и очистку (пустую строку), если поле необязательное
+    if (trimmed !== value) onSave(trimmed);
     setEditing(false);
   };
 
@@ -1078,7 +1102,8 @@ function EditableTitle({ value, onSave, className = "", style = {} }) {
     return (
       <input
         ref={ref}
-        value={draft}
+        value={draft || ""}
+        placeholder={placeholder}
         onChange={(e) => setDraft(e.target.value)}
         onBlur={save}
         onKeyDown={(e) => {
@@ -1088,8 +1113,8 @@ function EditableTitle({ value, onSave, className = "", style = {} }) {
             setEditing(false);
           }
         }}
-        className={`px-1.5 py-0.5 rounded-md w-full ${className}`}
-        style={{ background: "#0F0518", border: "1px solid #9146FF", color: "#EDEDEF", ...style }}
+        className={`px-1.5 py-1 rounded-lg w-full ${className}`}
+        style={{ background: "#0F0518", border: "1px solid #9146FF", color: "#F5F3F7", ...style }}
       />
     );
   }
@@ -1097,13 +1122,11 @@ function EditableTitle({ value, onSave, className = "", style = {} }) {
   return (
     <span
       onClick={() => setEditing(true)}
-      className={`cursor-text rounded-md px-1.5 py-0.5 -mx-1.5 transition-colors ${className}`}
-      style={style}
-      onMouseEnter={(e) => (e.currentTarget.style.background = "#0F0518")}
-      onMouseLeave={(e) => (e.currentTarget.style.background = "transparent")}
+      className={`cursor-text rounded-lg px-1.5 py-0.5 -mx-1.5 ${className}`}
+      style={{ ...style, color: value ? style.color : "#4A4358" }}
       title="Нажми, чтобы изменить"
     >
-      {value}
+      {value || placeholder || "—"}
     </span>
   );
 }
@@ -1120,8 +1143,15 @@ function EmptyState({ icon = "◦", title, hint }) {
 
 /* Индикатор синхронизации — видно, пишутся ли данные в облако */
 function SyncIndicator() {
-  const { storageStatus, reconnectStorage } = useStore();
+  const { storageStatus, reconnectStorage, lastSavedAt } = useStore();
   const [retrying, setRetrying] = useState(false);
+  const [, forceTick] = useState(0);
+
+  // Обновляем «сохранено N сек назад» раз в 5 секунд
+  useEffect(() => {
+    const t = setInterval(() => forceTick((x) => x + 1), 5000);
+    return () => clearInterval(t);
+  }, []);
 
   const cfg = {
     cloud: { color: "#5FA86E", label: "Синхронизировано", dot: true },
@@ -1135,6 +1165,15 @@ function SyncIndicator() {
     await reconnectStorage();
     setRetrying(false);
   };
+
+  // Текст: если недавно сохранили и связь есть — показываем «сохранено»
+  let text = cfg.label;
+  if (retrying) {
+    text = "Подключаюсь…";
+  } else if (storageStatus === "cloud" && lastSavedAt) {
+    const sec = Math.round((Date.now() - lastSavedAt) / 1000);
+    text = sec < 3 ? "Сохранено ✓" : sec < 60 ? `Сохранено ${sec} с назад` : "Синхронизировано";
+  }
 
   return (
     <button
@@ -1152,7 +1191,7 @@ function SyncIndicator() {
         }}
       />
       <span className="text-xs" style={{ color: "#635a75" }}>
-        {retrying ? "Подключаюсь…" : cfg.label}
+        {text}
       </span>
     </button>
   );
@@ -1226,7 +1265,7 @@ function Badge({ children, color = "#9B93AB", bg = "#2E1B47" }) {
    DASHBOARD
    ============================================================ */
 function Dashboard({ onGoTab }) {
-  const { content, projects, audience, audienceGoals, goals } = useStore();
+  const { content, projects, audience, audienceGoals, goals, outreach } = useStore();
   const latestAudience = [...audience].sort((a, b) => new Date(a.date) - new Date(b.date)).slice(-1)[0] || { tt: 0, tg: 0, yt: 0, ig: 0 };
   const published = content.filter((c) => c.status === "Опубликовано").length;
   const daysLeft = daysUntil(CONFIG.brand.deadline);
@@ -1309,7 +1348,7 @@ function Dashboard({ onGoTab }) {
 
       {/* Активные цели — из вкладки Цели */}
       {goals.length > 0 && (() => {
-        const ctx = { content, audience, projects };
+        const ctx = { content, audience, projects, outreach };
         const active = goals
           .map((g) => {
             const meta = CONFIG.goalMetrics.find((m) => m.id === g.metric) || {};
@@ -1340,6 +1379,38 @@ function Dashboard({ onGoTab }) {
                   </div>
                 </div>
               ))}
+            </div>
+          </Card>
+        );
+      })()}
+
+      {/* Воронка аутрича */}
+      {outreach.length > 0 && (() => {
+        const sent = outreach.filter((o) => o.status !== "new").length;
+        const replied = outreach.filter((o) => ["replied", "client"].includes(o.status)).length;
+        const clients = outreach.filter((o) => o.status === "client").length;
+        const conv = sent ? Math.round((clients / sent) * 100) : 0;
+        return (
+          <Card className="p-5 mx-1">
+            <div className="flex items-center justify-between mb-4">
+              <span className="text-[17px] font-semibold" style={{ color: "#F5F3F7" }}>Аутрич</span>
+              <button onClick={() => onGoTab && onGoTab("projects")} className="text-[13px]" style={{ color: "#9146FF" }}>Все →</button>
+            </div>
+            <div className="flex items-end justify-between gap-2">
+              {[
+                { label: "Написал", value: sent, color: "#6E9CD9" },
+                { label: "Ответили", value: replied, color: "#D9A03B" },
+                { label: "Клиенты", value: clients, color: "#3D9A5C" },
+              ].map((step) => (
+                <div key={step.label} className="flex flex-col items-center flex-1">
+                  <span className="num text-[28px]" style={{ color: step.color, lineHeight: 1 }}>{step.value}</span>
+                  <span className="text-[12px] mt-1" style={{ color: "#8A8296" }}>{step.label}</span>
+                </div>
+              ))}
+              <div className="flex flex-col items-center flex-1">
+                <span className="num text-[28px]" style={{ color: "#F5F3F7", lineHeight: 1 }}>{conv}%</span>
+                <span className="text-[12px] mt-1" style={{ color: "#8A8296" }}>конверсия</span>
+              </div>
             </div>
           </Card>
         );
@@ -3451,11 +3522,19 @@ function OutreachTab() {
               {o.status === "replied" && (
                 <button
                   onClick={() => convertToProject(o)}
-                  className="text-xs px-2 py-1.5 rounded-md mt-2 font-medium w-full"
-                  style={{ background: "#5FA86E20", color: "#5FA86E", border: "1px solid #5FA86E" }}
+                  className="text-xs px-2 py-2 rounded-lg mt-2 font-medium w-full"
+                  style={{ background: "#3D9A5C20", color: "#3D9A5C", border: "1px solid #3D9A5C" }}
                 >
-                  ✓ Согласились → в Проекты
+                  ✓ Согласились → создать проект
                 </button>
+              )}
+              {o.status === "client" && (
+                <div
+                  className="text-xs px-2 py-2 rounded-lg mt-2 text-center"
+                  style={{ background: "#3D9A5C15", color: "#3D9A5C", border: "1px solid #3D9A5C40" }}
+                >
+                  ✓ В работе — проект создан
+                </div>
               )}
             </Card>
           );
@@ -3642,7 +3721,7 @@ function TrendRadar() {
    ЦЕЛИ — гибкие, любые. Факт считается из данных или вручную.
    ============================================================ */
 function computeGoalActual(goal, ctx) {
-  const { content, audience, projects } = ctx;
+  const { content, audience, projects, outreach = [] } = ctx;
   const latest = [...audience].sort((a, b) => new Date(a.date) - new Date(b.date)).slice(-1)[0] || {};
   switch (goal.metric) {
     case "tg": return Number(latest.tg) || 0;
@@ -3653,12 +3732,14 @@ function computeGoalActual(goal, ctx) {
     case "total_views": return content.reduce((s, c) => s + (Number(c.views) || 0), 0);
     case "earned": return projects.filter((p) => p.paid).reduce((s, p) => s + (Number(p.payment) || 0), 0);
     case "clients": return new Set(projects.filter((p) => p.paid).map((p) => p.client)).size;
+    case "outreach_total": return outreach.filter((o) => o.status !== "new").length;
+    case "outreach_clients": return outreach.filter((o) => o.status === "client").length;
     default: return Number(goal.current) || 0; // manual
   }
 }
 
 function Goals() {
-  const { goals, addGoal, updateGoal, removeGoal, content, audience, projects } = useStore();
+  const { goals, addGoal, updateGoal, removeGoal, content, audience, projects, outreach } = useStore();
   const [showForm, setShowForm] = useState(false);
   const [form, setForm] = useState({ title: "", metric: "manual", target: "" });
 
@@ -4186,11 +4267,11 @@ function Resources() {
   return (
     <div className="flex flex-col gap-4 pb-24">
       <div className="flex items-center justify-between px-1">
-        <h1 className="text-xl font-semibold" style={{ color: "#EDEDEF" }}>Ресурсы</h1>
+        <h1 style={{ color: "#F5F3F7" }}>Ресурсы</h1>
         <button
           onClick={() => setShowForm((s) => !s)}
-          className="text-sm px-3 py-1.5 rounded-lg font-medium"
-          style={{ background: "#9146FF", color: "#0F0518" }}
+          className="text-[15px] px-4 py-2 rounded-full font-semibold"
+          style={{ background: "#9146FF", color: "#fff" }}
         >
           {showForm ? "Закрыть" : "+ Ресурс"}
         </button>
@@ -4263,16 +4344,52 @@ function Resources() {
                 <EditableTitle
                   value={r.name}
                   onSave={(v) => updateResource(r.id, { name: v })}
-                  className="text-sm font-medium"
-                  style={{ color: "#EDEDEF" }}
+                  className="text-[15px] font-semibold"
+                  style={{ color: "#F5F3F7" }}
                 />
-                <Badge>{r.type}</Badge>
-                {r.note && <span className="text-xs mt-0.5" style={{ color: "#8A8A8F" }}>{r.note}</span>}
-                {r.link && (
-                  <a href={r.link} target="_blank" rel="noreferrer" className="text-xs truncate" style={{ color: "#9146FF" }}>
-                    {r.link.replace(/^https?:\/\//, "")}
-                  </a>
-                )}
+                {/* Тип — переключается тапом */}
+                <div className="flex gap-1 flex-wrap mt-0.5">
+                  {CONFIG.resourceTypes.map((t) => {
+                    const on = r.type === t;
+                    return (
+                      <button
+                        key={t}
+                        onClick={() => updateResource(r.id, { type: t })}
+                        className="text-[11px] px-2 py-0.5 rounded-full"
+                        style={{
+                          background: on ? "#9146FF" : "transparent",
+                          color: on ? "#fff" : "#6B6478",
+                          border: `1px solid ${on ? "#9146FF" : "rgba(255,255,255,0.08)"}`,
+                        }}
+                      >
+                        {t}
+                      </button>
+                    );
+                  })}
+                </div>
+                {/* Заметка — редактируется */}
+                <EditableTitle
+                  value={r.note || ""}
+                  onSave={(v) => updateResource(r.id, { note: v })}
+                  placeholder="+ заметка"
+                  className="text-[13px] mt-1"
+                  style={{ color: "#8A8296" }}
+                />
+                {/* Ссылка — редактируется, и открывается */}
+                <div className="flex items-center gap-2 mt-1">
+                  <EditableTitle
+                    value={r.link || ""}
+                    onSave={(v) => updateResource(r.id, { link: v })}
+                    placeholder="+ ссылка"
+                    className="text-[12px] flex-1 min-w-0"
+                    style={{ color: "#9146FF" }}
+                  />
+                  {r.link && (
+                    <a href={r.link} target="_blank" rel="noreferrer" className="text-[11px] flex-shrink-0" style={{ color: "#6B6478" }}>
+                      ↗
+                    </a>
+                  )}
+                </div>
               </div>
               <DeleteButton onDelete={() => removeResource(r.id)} itemName="этот ресурс" />
             </div>
