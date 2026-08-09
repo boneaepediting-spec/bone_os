@@ -463,6 +463,9 @@ function StoreProvider({ children }) {
   // Пользовательские цели — любые, которые заводит сам.
   // metric: откуда берётся факт (auto-источник или "manual")
   const [goals, setGoals] = useState([]);
+  // Свои категории, которые пользователь добавляет к базовым.
+  // Ключи: resourceTypes, niches, tgTags — по каждому свой список строк.
+  const [customCategories, setCustomCategories] = useState({});
   // Цели на неделю: { videos: 3, tg_posts: 3, ... } — редактируются
   const [weeklyTargets, setWeeklyTargets] = useState(
     Object.fromEntries(CONFIG.weeklyGoals.map((g) => [g.id, g.target]))
@@ -495,6 +498,7 @@ function StoreProvider({ children }) {
     audienceGoals: [audienceGoals, setAudienceGoals],
     contentGoals: [contentGoals, setContentGoals],
     goals: [goals, setGoals],
+    customCategories: [customCategories, setCustomCategories],
     weeklyTargets: [weeklyTargets, setWeeklyTargets],
     weeklyManual: [weeklyManual, setWeeklyManual],
   };
@@ -534,6 +538,7 @@ function StoreProvider({ children }) {
     resources: seedResources,
     upgrades: seedUpgrades,
     goals: seedGoals,
+    customCategories: {},
   };
 
   // Загрузка при старте
@@ -588,7 +593,7 @@ function StoreProvider({ children }) {
     return () => clearTimeout(saveTimer.current);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [content, audience, tgPosts, projects, ideas, reflections, trends,
-      insights, retention, outreach, inspiration, resources, upgrades, audienceGoals, contentGoals, goals, weeklyTargets, weeklyManual, isLoaded]);
+      insights, retention, outreach, inspiration, resources, upgrades, audienceGoals, contentGoals, goals, customCategories, weeklyTargets, weeklyManual, isLoaded]);
 
   const reconnectStorage = async () => {
     const ok = await retryCloud();
@@ -831,6 +836,19 @@ function StoreProvider({ children }) {
       [weekKey]: { ...(prev[weekKey] || {}), [goalId]: value === "" ? 0 : Number(value) },
     }));
 
+  // Добавить свою категорию в список kind (resourceTypes/niches/...)
+  const addCategory = (kind, name) => {
+    const trimmed = (name || "").trim();
+    if (!trimmed) return;
+    setCustomCategories((prev) => {
+      const list = prev[kind] || [];
+      if (list.includes(trimmed)) return prev;
+      return { ...prev, [kind]: [...list, trimmed] };
+    });
+  };
+  const removeCategory = (kind, name) =>
+    setCustomCategories((prev) => ({ ...prev, [kind]: (prev[kind] || []).filter((c) => c !== name) }));
+
   const addGoal = (goal) =>
     setGoals((prev) => [...prev, { id: `goal${Date.now()}`, current: 0, ...goal }]);
   const updateGoal = (id, patch) =>
@@ -895,6 +913,7 @@ function StoreProvider({ children }) {
     audienceGoals, setAudienceGoal,
     contentGoals, setContentGoal,
     goals, addGoal, updateGoal, removeGoal,
+    customCategories, addCategory, removeCategory,
     weeklyTargets, setWeeklyTarget,
     weeklyManual, setWeeklyManualValue,
     updateAudienceEntry, removeAudienceEntry,
@@ -3325,7 +3344,10 @@ function ProjectsTab() {
 
               <div className="flex gap-2 mt-2">
                 <button
-                  onClick={() => updateProject(p.id, { paid: !p.paid })}
+                  onClick={() => updateProject(p.id, {
+                    paid: !p.paid,
+                    paidDate: !p.paid ? (p.paidDate || new Date().toISOString().slice(0, 10)) : p.paidDate,
+                  })}
                   className="flex-1 text-xs py-1.5 rounded-md font-medium flex items-center justify-center gap-1.5"
                   style={{
                     background: p.paid ? "#5FA86E" : "#0F0518",
@@ -4072,38 +4094,101 @@ function GoalsReflection() {
    ============================================================ */
 function Finances() {
   const { projects } = useStore();
+  const [period, setPeriod] = useState("all");
 
   const paid = projects.filter((p) => p.paid);
-  const earned = paid.reduce((s, p) => s + (Number(p.payment) || 0), 0);
-  const pending = projects.filter((p) => !p.paid && !p.archived).reduce((s, p) => s + (Number(p.payment) || 0), 0);
-  const avgCheck = paid.length ? Math.round(earned / paid.length) : 0;
 
-  // Разбивка по клиентам
+  // Фильтр по периоду (по дате оплаты paidDate)
+  const now = new Date();
+  const inPeriod = (p) => {
+    if (period === "all") return true;
+    if (!p.paidDate) return false;
+    const d = new Date(p.paidDate);
+    const diffDays = (now - d) / 86400000;
+    if (period === "week") return diffDays <= 7;
+    if (period === "month") return d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear();
+    if (period === "year") return d.getFullYear() === now.getFullYear();
+    return true;
+  };
+  const paidInPeriod = paid.filter(inPeriod);
+
+  const earned = paidInPeriod.reduce((s, p) => s + (Number(p.payment) || 0), 0);
+  const pending = projects.filter((p) => !p.paid && !p.archived).reduce((s, p) => s + (Number(p.payment) || 0), 0);
+  const avgCheck = paidInPeriod.length ? Math.round(earned / paidInPeriod.length) : 0;
+
+  // Разбивка по клиентам (за период)
   const byClient = useMemo(() => {
     const map = {};
-    paid.forEach((p) => {
+    paidInPeriod.forEach((p) => {
       const key = p.client || "—";
       map[key] = (map[key] || 0) + (Number(p.payment) || 0);
     });
-    return Object.entries(map)
-      .map(([name, total]) => ({ name, total }))
-      .sort((a, b) => b.total - a.total);
-  }, [projects]);
+    return Object.entries(map).map(([name, total]) => ({ name, total })).sort((a, b) => b.total - a.total);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [projects, period]);
 
   const maxClient = byClient.length ? byClient[0].total : 1;
   const topClient = byClient[0];
 
+  // Помесячная разбивка (по всем оплаченным с датой) — для «лучшего месяца»
+  const byMonth = useMemo(() => {
+    const map = {};
+    paid.forEach((p) => {
+      if (!p.paidDate) return;
+      const d = new Date(p.paidDate);
+      const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+      map[key] = (map[key] || 0) + (Number(p.payment) || 0);
+    });
+    return Object.entries(map).map(([month, total]) => ({ month, total })).sort((a, b) => a.month.localeCompare(b.month));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [projects]);
+
+  const maxMonth = byMonth.length ? Math.max(...byMonth.map((m) => m.total)) : 1;
+  const bestMonth = byMonth.length ? [...byMonth].sort((a, b) => b.total - a.total)[0] : null;
+  const monthName = (key) => {
+    const names = ["янв", "фев", "мар", "апр", "май", "июн", "июл", "авг", "сен", "окт", "ноя", "дек"];
+    const [y, m] = key.split("-");
+    return `${names[Number(m) - 1]} ${y.slice(2)}`;
+  };
+
+  const periods = [
+    { id: "week", label: "Неделя" },
+    { id: "month", label: "Месяц" },
+    { id: "year", label: "Год" },
+    { id: "all", label: "Всё время" },
+  ];
+
   return (
     <div className="flex flex-col gap-4 pb-24">
-      <h1 style={{ color: "#F0EEF5" }}>Доходы</h1>
+      <h1 style={{ color: "#F5F3F7" }}>Доходы</h1>
+
+      {/* Переключатель периода */}
+      <div className="flex gap-1 p-1 rounded-2xl mx-1" style={{ background: "#17102A", border: "1px solid rgba(255,255,255,0.06)" }}>
+        {periods.map((pr) => (
+          <button
+            key={pr.id}
+            onClick={() => setPeriod(pr.id)}
+            className="flex-1 text-[13px] py-2 rounded-xl"
+            style={{
+              background: period === pr.id ? "#9146FF" : "transparent",
+              color: period === pr.id ? "#fff" : "#8A8296",
+              fontWeight: period === pr.id ? 600 : 500,
+            }}
+          >
+            {pr.label}
+          </button>
+        ))}
+      </div>
 
       {/* Главная цифра */}
       <Card className="p-5 mx-1 text-center">
-        <div className="text-[10px] mb-1.5" style={{ color: "#635a75", letterSpacing: "0.1em" }}>ЗАРАБОТАНО ВСЕГО</div>
-        <div className="num" style={{ fontSize: "38px", color: "#5FA86E", lineHeight: 1 }}>
+        <div className="text-[10px] mb-1.5" style={{ color: "#635a75", letterSpacing: "0.1em" }}>
+          ЗАРАБОТАНО {period === "all" ? "ВСЕГО" : period === "week" ? "ЗА НЕДЕЛЮ" : period === "month" ? "В ЭТОМ МЕСЯЦЕ" : "В ЭТОМ ГОДУ"}
+        </div>
+        <div className="num" style={{ fontSize: "38px", color: "#3D9A5C", lineHeight: 1 }}>
           ${earned.toLocaleString()}
         </div>
-        {pending > 0 && (
+        {pending > 0 && period === "all" && (
           <div className="text-xs mt-2.5" style={{ color: "#D9A03B" }}>
             + ${pending.toLocaleString()} ждёт оплаты
           </div>
@@ -4113,17 +4198,47 @@ function Finances() {
       <div className="grid grid-cols-3 gap-2 px-1">
         <Card className="p-3">
           <div className="text-[10px] mb-1" style={{ color: "#635a75" }}>ПРОЕКТОВ</div>
-          <div className="num text-base" style={{ color: "#F0EEF5" }}>{paid.length}</div>
+          <div className="num text-base" style={{ color: "#F5F3F7" }}>{paidInPeriod.length}</div>
         </Card>
         <Card className="p-3">
           <div className="text-[10px] mb-1" style={{ color: "#635a75" }}>СРЕДНИЙ ЧЕК</div>
-          <div className="num text-base" style={{ color: "#F0EEF5" }}>${avgCheck.toLocaleString()}</div>
+          <div className="num text-base" style={{ color: "#F5F3F7" }}>${avgCheck.toLocaleString()}</div>
         </Card>
         <Card className="p-3">
           <div className="text-[10px] mb-1" style={{ color: "#635a75" }}>КЛИЕНТОВ</div>
-          <div className="num text-base" style={{ color: "#F0EEF5" }}>{byClient.length}</div>
+          <div className="num text-base" style={{ color: "#F5F3F7" }}>{byClient.length}</div>
         </Card>
       </div>
+
+      {/* Заработок по месяцам + лучший месяц */}
+      {byMonth.length > 0 && (
+        <Card className="p-4 mx-1">
+          <div className="flex items-center justify-between mb-3">
+            <span className="text-sm font-medium" style={{ color: "#F5F3F7" }}>Заработок по месяцам</span>
+            {bestMonth && (
+              <span className="text-[12px]" style={{ color: "#3D9A5C" }}>
+                лучший: {monthName(bestMonth.month)} · ${bestMonth.total.toLocaleString()}
+              </span>
+            )}
+          </div>
+          <div className="flex items-end gap-1.5" style={{ height: "120px" }}>
+            {byMonth.map((m) => {
+              const h = Math.max(4, (m.total / maxMonth) * 100);
+              const isBest = bestMonth && m.month === bestMonth.month;
+              return (
+                <div key={m.month} className="flex-1 flex flex-col items-center gap-1.5 justify-end" style={{ height: "100%" }}>
+                  <span className="num text-[9px]" style={{ color: isBest ? "#3D9A5C" : "#635a75" }}>${(m.total / 1000).toFixed(m.total >= 1000 ? 1 : 0)}k</span>
+                  <div
+                    className="w-full rounded-t-md transition-all"
+                    style={{ height: `${h}%`, background: isBest ? "#3D9A5C" : "#9146FF", minHeight: "4px" }}
+                  />
+                  <span className="text-[9px]" style={{ color: "#635a75" }}>{monthName(m.month).split(" ")[0]}</span>
+                </div>
+              );
+            })}
+          </div>
+        </Card>
+      )}
 
       {topClient && (
         <Card className="p-3 mx-1 flex items-center justify-between">
@@ -4135,12 +4250,12 @@ function Finances() {
       {/* Разбивка по клиентам */}
       {byClient.length > 0 && (
         <Card className="p-4 mx-1">
-          <div className="text-sm font-medium mb-3" style={{ color: "#F0EEF5" }}>Кто сколько принёс</div>
+          <div className="text-sm font-medium mb-3" style={{ color: "#F5F3F7" }}>Кто сколько принёс</div>
           <div className="flex flex-col gap-2.5">
             {byClient.map((c) => (
               <div key={c.name} className="flex flex-col gap-1">
                 <div className="flex justify-between text-xs">
-                  <span style={{ color: "#F0EEF5" }}>{c.name}</span>
+                  <span style={{ color: "#F5F3F7" }}>{c.name}</span>
                   <span className="num" style={{ color: "#9B93AB" }}>${c.total.toLocaleString()}</span>
                 </div>
                 <div className="w-full h-1.5 rounded-full overflow-hidden" style={{ background: "#2E1B47" }}>
@@ -4153,7 +4268,7 @@ function Finances() {
       )}
 
       {byClient.length === 0 && (
-        <EmptyState icon="💰" title="Пока нет доходов" hint="Отметь проекты как оплаченные во вкладке Клиенты — они появятся здесь." />
+        <EmptyState icon="💰" title="Пока нет доходов" hint={period === "all" ? "Отметь проекты как оплаченные во вкладке Клиенты." : "За этот период нет оплат. Переключи период или отметь оплату."} />
       )}
     </div>
   );
@@ -4320,9 +4435,16 @@ function InspirationBank() {
    RESOURCES — софт, плагины, книги, footage
    ============================================================ */
 function Resources() {
-  const { resources, addResource, updateResource, removeResource } = useStore();
+  const { resources, addResource, updateResource, removeResource, customCategories, addCategory, removeCategory } = useStore();
   const [showForm, setShowForm] = useState(false);
   const [filterType, setFilterType] = useState("all");
+  const [newCat, setNewCat] = useState("");
+  const [showCatManager, setShowCatManager] = useState(false);
+
+  // Базовые категории + свои
+  const customTypes = customCategories.resourceTypes || [];
+  const allTypes = [...CONFIG.resourceTypes, ...customTypes];
+
   const [form, setForm] = useState({ name: "", type: CONFIG.resourceTypes[0], link: "", note: "" });
 
   const filtered = filterType === "all" ? resources : resources.filter((r) => r.type === filterType);
@@ -4363,7 +4485,7 @@ function Resources() {
               className="px-3 py-2 rounded-lg text-sm outline-none"
               style={{ background: "#0F0518", border: "1px solid #3A2459", color: "#EDEDEF" }}
             >
-              {CONFIG.resourceTypes.map((t) => <option key={t}>{t}</option>)}
+              {allTypes.map((t) => <option key={t}>{t}</option>)}
             </select>
             <input
               placeholder="Ссылка"
@@ -4394,7 +4516,7 @@ function Resources() {
         >
           Все
         </button>
-        {CONFIG.resourceTypes.map((t) => (
+        {allTypes.map((t) => (
           <button
             key={t}
             onClick={() => setFilterType(t)}
@@ -4404,7 +4526,49 @@ function Resources() {
             {t}
           </button>
         ))}
+        <button
+          onClick={() => setShowCatManager((s) => !s)}
+          className="text-xs px-3 py-1.5 rounded-full whitespace-nowrap"
+          style={{ background: "transparent", color: "#9146FF", border: "1px dashed #9146FF55" }}
+        >
+          ⚙ категории
+        </button>
       </div>
+
+      {/* Менеджер своих категорий */}
+      {showCatManager && (
+        <Card className="p-4 mx-1 flex flex-col gap-3">
+          <span className="text-[13px] font-medium" style={{ color: "#F5F3F7" }}>Свои категории</span>
+          <div className="flex gap-2">
+            <input
+              placeholder="Например: LUTs, Пресеты, Музыка"
+              value={newCat}
+              onChange={(e) => setNewCat(e.target.value)}
+              onKeyDown={(e) => { if (e.key === "Enter") { addCategory("resourceTypes", newCat); setNewCat(""); } }}
+              className="flex-1 px-3 py-2.5 rounded-xl text-[14px] outline-none"
+              style={{ background: "#0F0518", border: "1px solid rgba(255,255,255,0.08)", color: "#F5F3F7" }}
+            />
+            <button
+              onClick={() => { addCategory("resourceTypes", newCat); setNewCat(""); }}
+              className="px-4 rounded-xl text-[14px] font-semibold"
+              style={{ background: "#9146FF", color: "#fff" }}
+            >
+              +
+            </button>
+          </div>
+          {customTypes.length > 0 && (
+            <div className="flex gap-1.5 flex-wrap">
+              {customTypes.map((c) => (
+                <span key={c} className="flex items-center gap-1.5 text-[12px] px-2.5 py-1 rounded-full" style={{ background: "#9146FF20", color: "#B07FE8" }}>
+                  {c}
+                  <button onClick={() => removeCategory("resourceTypes", c)} style={{ color: "#8A7BA0" }}>✕</button>
+                </span>
+              ))}
+            </div>
+          )}
+          <p className="text-[11px]" style={{ color: "#635a75" }}>Базовые категории удалить нельзя, только свои.</p>
+        </Card>
+      )}
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-2 px-1">
         {filtered.map((r) => (
@@ -4419,7 +4583,7 @@ function Resources() {
                 />
                 {/* Тип — переключается тапом */}
                 <div className="flex gap-1 flex-wrap mt-0.5">
-                  {CONFIG.resourceTypes.map((t) => {
+                  {allTypes.map((t) => {
                     const on = r.type === t;
                     return (
                       <button
