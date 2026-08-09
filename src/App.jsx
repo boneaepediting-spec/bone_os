@@ -760,23 +760,51 @@ function StoreProvider({ children }) {
   const removeOutreach = (id) =>
     setOutreach((prev) => prev.filter((o) => o.id !== id));
 
-  // Лид согласился → создаём проект, но аутрич ОСТАЁТСЯ в списке
-  // и помечается как «стал клиентом» (видна вся история работы с лидом).
+  // Существующий клиент: одной операцией создаём аутрич-запись (статус
+  // «клиент»), проект и связываем их. Для тех, с кем уже работал.
+  const addExistingClient = (leadData) => {
+    const leadId = `o${Date.now()}`;
+    const projectId = `p${Date.now() + 1}`;
+    setOutreach((prev) => [{
+      id: leadId,
+      status: "client",
+      date: new Date().toISOString().slice(0, 10),
+      projectIds: [projectId],
+      ...leadData,
+    }, ...prev]);
+    addProject({
+      id: projectId,
+      client: leadData.name,
+      videoTitle: "",
+      contact: leadData.email || leadData.channel || "",
+      region: CONFIG.clientRegions[0],
+      status: CONFIG.clientStatuses[0],
+      deadline: "",
+      payment: "",
+      currency: CONFIG.clientCurrencies[0],
+      footageLink: "",
+    });
+  };
+
+  // Лид → создаём проект. Аутрич ОСТАЁТСЯ в списке и помечается «стал
+  // клиентом». По одному лиду можно создать несколько проектов —
+  // копим их id в массиве projectIds.
   const convertToProject = (lead) => {
     const projectId = `p${Date.now()}`;
     addProject({
       id: projectId,
       client: lead.name,
-      contact: lead.email || lead.channel,
-      region: "Другое",
-      service: "",
+      videoTitle: "",
+      contact: lead.email || lead.channel || "",
+      region: CONFIG.clientRegions[0],
       status: CONFIG.clientStatuses[0],
       deadline: "",
-      payment: 0,
+      payment: "",
       currency: CONFIG.clientCurrencies[0],
+      footageLink: "",
     });
-    // Помечаем аутрич как клиента и связываем со свежесозданным проектом
-    updateOutreach(lead.id, { status: "client", projectId });
+    const prevIds = Array.isArray(lead.projectIds) ? lead.projectIds : (lead.projectId ? [lead.projectId] : []);
+    updateOutreach(lead.id, { status: "client", projectIds: [...prevIds, projectId] });
   };
 
 
@@ -860,7 +888,7 @@ function StoreProvider({ children }) {
     trends, addTrend, updateTrend, removeTrend,
     insights, addInsight, removeInsight, promoteInsight,
     retention, addRetention, removeRetention,
-    outreach, addOutreach, updateOutreach, removeOutreach, convertToProject,
+    outreach, addOutreach, updateOutreach, removeOutreach, convertToProject, addExistingClient,
     inspiration, addInspiration, updateInspiration, removeInspiration,
     resources, addResource, updateResource, removeResource,
     upgrades, addUpgrade, updateUpgrade, removeUpgrade,
@@ -3338,10 +3366,10 @@ function ProjectsTab() {
    OUTREACH — холодные лиды (имя / канал / ниша / email / статус)
    ============================================================ */
 function OutreachTab() {
-  const { outreach, addOutreach, updateOutreach, removeOutreach, convertToProject } = useStore();
+  const { outreach, addOutreach, updateOutreach, removeOutreach, convertToProject, addExistingClient } = useStore();
   const [showForm, setShowForm] = useState(false);
   const [filterStatus, setFilterStatus] = useState("all");
-  const [form, setForm] = useState({ name: "", channel: "", niche: CONFIG.niches[0], email: "", note: "" });
+  const [form, setForm] = useState({ name: "", channel: "", niche: CONFIG.niches[0], email: "", note: "", existingClient: false });
 
   const filtered = filterStatus === "all" ? outreach : outreach.filter((o) => o.status === filterStatus);
 
@@ -3355,8 +3383,13 @@ function OutreachTab() {
 
   const submit = () => {
     if (!form.name.trim()) return;
-    addOutreach(form);
-    setForm({ name: "", channel: "", niche: CONFIG.niches[0], email: "", note: "" });
+    const { existingClient, ...leadData } = form;
+    if (existingClient) {
+      addExistingClient(leadData); // создаёт лид-клиента + проект, связывает их
+    } else {
+      addOutreach(leadData);
+    }
+    setForm({ name: "", channel: "", niche: CONFIG.niches[0], email: "", note: "", existingClient: false });
     setShowForm(false);
   };
 
@@ -3440,8 +3473,39 @@ function OutreachTab() {
             className="px-3 py-2 rounded-lg text-sm outline-none"
             style={{ background: "#0F0518", border: "1px solid #3A2459", color: "#EDEDEF" }}
           />
-          <button onClick={submit} className="text-sm px-3 py-2 rounded-lg font-medium" style={{ background: "#5FA86E", color: "#0F0518" }}>
-            Сохранить
+
+          {/* Существующий клиент — сразу заводит проект */}
+          <button
+            onClick={() => setForm({ ...form, existingClient: !form.existingClient })}
+            className="flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-left"
+            style={{
+              background: form.existingClient ? "#3D9A5C20" : "#0F0518",
+              border: `1px solid ${form.existingClient ? "#3D9A5C" : "rgba(255,255,255,0.08)"}`,
+            }}
+          >
+            <span
+              className="rounded-md flex items-center justify-center flex-shrink-0"
+              style={{
+                width: "20px", height: "20px",
+                background: form.existingClient ? "#3D9A5C" : "transparent",
+                border: `1.5px solid ${form.existingClient ? "#3D9A5C" : "#6B6478"}`,
+                color: "#fff", fontSize: "12px",
+              }}
+            >
+              {form.existingClient ? "✓" : ""}
+            </span>
+            <div className="flex flex-col">
+              <span className="text-[14px]" style={{ color: "#F5F3F7" }}>Это существующий клиент</span>
+              <span className="text-[11px]" style={{ color: "#8A8296" }}>сразу создам проект и помечу «клиент»</span>
+            </div>
+          </button>
+
+          <button
+            onClick={submit}
+            className="text-[15px] px-4 py-3 rounded-2xl font-semibold"
+            style={{ background: form.existingClient ? "#3D9A5C" : "#5FA86E", color: "#fff" }}
+          >
+            {form.existingClient ? "Добавить клиента + проект" : "Сохранить лид"}
           </button>
         </Card>
       )}
@@ -3519,23 +3583,29 @@ function OutreachTab() {
                 ))}
               </div>
 
-              {o.status === "replied" && (
-                <button
-                  onClick={() => convertToProject(o)}
-                  className="text-xs px-2 py-2 rounded-lg mt-2 font-medium w-full"
-                  style={{ background: "#3D9A5C20", color: "#3D9A5C", border: "1px solid #3D9A5C" }}
-                >
-                  ✓ Согласились → создать проект
-                </button>
-              )}
-              {o.status === "client" && (
-                <div
-                  className="text-xs px-2 py-2 rounded-lg mt-2 text-center"
-                  style={{ background: "#3D9A5C15", color: "#3D9A5C", border: "1px solid #3D9A5C40" }}
-                >
-                  ✓ В работе — проект создан
-                </div>
-              )}
+              {(() => {
+                const ids = Array.isArray(o.projectIds) ? o.projectIds : (o.projectId ? [o.projectId] : []);
+                const count = ids.length;
+                return (
+                  <div className="flex flex-col gap-1.5 mt-2">
+                    <button
+                      onClick={() => convertToProject(o)}
+                      className="text-[13px] px-3 py-2 rounded-lg font-medium w-full"
+                      style={{ background: "#3D9A5C20", color: "#3D9A5C", border: "1px solid #3D9A5C" }}
+                    >
+                      {count > 0 ? "+ Ещё проект для клиента" : "→ Создать проект"}
+                    </button>
+                    {count > 0 && (
+                      <div
+                        className="text-[12px] px-2 py-1.5 rounded-lg text-center"
+                        style={{ background: "#3D9A5C12", color: "#3D9A5C" }}
+                      >
+                        ✓ Клиент · {count} {count === 1 ? "проект" : "проекта"} создано
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
             </Card>
           );
         })}
