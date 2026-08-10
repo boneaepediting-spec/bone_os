@@ -96,6 +96,21 @@ const CONFIG = {
   // Ресурсы
   resourceTypes: ["Софт", "Плагин", "Книга", "Курс", "Footage", "Другое"],
 
+  // Автоподсказка категории по ключевым словам в тексте конспекта.
+  // Проверяется сверху вниз, первое совпадение выигрывает.
+  categoryHints: [
+    { category: "Sound-design", words: ["sfx", "звук", "аудио", "audio", "db", "дб", "громкост", "музык", "sound", "миксинг", "эквалайзер"] },
+    { category: "Цветокор", words: ["lut", "лут", "цветокор", "color", "грейдинг", "экспозиц", "баланс белого", "контраст"] },
+    { category: "Анимация", words: ["анимац", "keyframe", "кейфрейм", "motion", "моушн", "easing", "траектор"] },
+    { category: "Монтаж", words: ["монтаж", "склейк", "нарезк", "ритм", "timeline", "таймлайн", "джамп кат", "jump cut"] },
+    { category: "Съёмка", words: ["съёмк", "съемк", "камер", "объектив", "свет", "композиц", "кадр", "штатив"] },
+    { category: "Плагин", words: ["плагин", "plugin", "пресет", "preset", "расширени", "скрипт"] },
+    { category: "Софт", words: ["premiere", "after effects", "davinci", "резолв", "фотошоп", "photoshop", "blender", "софт"] },
+    { category: "Продвижение", words: ["хук", "hook", "алгоритм", "охват", "просмотр", "ретеншн", "retention", "тренд", "виральн"] },
+    { category: "Книга", words: ["книг", "глава", "автор", "прочитал"] },
+    { category: "Курс", words: ["курс", "урок", "модуль", "лекци"] },
+  ],
+
   // Апгрейды самого приложения
   upgradePriorities: [
     { id: "must", label: "Очень нужно", color: "#E06B6B" },
@@ -973,6 +988,17 @@ function BoneLogo({ height = 26, showTagline = false }) {
 function daysUntil(dateStr) {
   const diff = new Date(dateStr) - new Date();
   return Math.max(0, Math.ceil(diff / (1000 * 60 * 60 * 24)));
+}
+
+/* Подсказывает категорию по тексту конспекта.
+   Возвращает название категории или null, если ничего не подошло. */
+function guessCategory(text) {
+  if (!text || text.trim().length < 10) return null;
+  const lower = text.toLowerCase();
+  for (const hint of CONFIG.categoryHints) {
+    if (hint.words.some((w) => lower.includes(w))) return hint.category;
+  }
+  return null;
 }
 
 function pillarById(id) {
@@ -3296,33 +3322,81 @@ function ProjectsTab() {
                   <EditableTitle
                     value={p.client}
                     onSave={(v) => updateProject(p.id, { client: v })}
-                    className="text-sm font-medium"
-                    style={{ color: "#EDEDEF" }}
+                    className="text-[15px] font-semibold"
+                    style={{ color: "#F5F3F7" }}
+                    placeholder="Имя клиента"
                   />
                   <EditableTitle
-                    value={p.videoTitle || p.service || "—"}
+                    value={p.videoTitle || p.service || ""}
                     onSave={(v) => updateProject(p.id, { videoTitle: v })}
-                    className="text-xs"
-                    style={{ color: "#8A8A8F" }}
+                    className="text-[13px]"
+                    style={{ color: "#8A8296" }}
+                    placeholder="+ название видео"
                   />
-                  <div className="flex items-center gap-2 flex-wrap mt-1">
-                    <span className="num text-sm" style={{ color: p.paid ? "#5FA86E" : "#EDEDEF" }}>
-                      ${Number(p.payment).toLocaleString()}
-                    </span>
-                    <Badge color={p.region === "US" ? "#6E9CD9" : "#9146FF"}>{p.region}</Badge>
-                    {p.deadline && (
-                      <span className="num text-xs" style={{ color: overdue ? "#D96E6E" : "#5A5A5F" }}>
-                        {overdue ? `просрочен ${Math.abs(days)}д` : days === 0 ? "сегодня" : `через ${days}д`}
-                      </span>
-                    )}
-                  </div>
-                  {p.footageLink && (
-                    <a href={p.footageLink} target="_blank" rel="noreferrer" className="text-xs truncate mt-0.5" style={{ color: "#9146FF" }}>
-                      🔗 футаж
-                    </a>
-                  )}
                 </div>
                 <DeleteButton onDelete={() => removeProject(p.id)} itemName="этот проект" />
+              </div>
+
+              {/* Цена + валюта + регион — редактируемые */}
+              <div className="flex items-center gap-2 mt-2 flex-wrap">
+                <div className="flex items-center rounded-xl overflow-hidden" style={{ border: "1px solid rgba(255,255,255,0.08)", background: "#0F0518" }}>
+                  <span className="num text-[15px] pl-3" style={{ color: p.paid ? "#3D9A5C" : "#F5F3F7" }}>$</span>
+                  <NumInput
+                    value={p.payment ?? ""}
+                    onCommit={(v) => updateProject(p.id, { payment: v === "" ? 0 : Number(v) })}
+                    placeholder="0"
+                    className="num text-[15px] outline-none py-1.5 pr-2 pl-0.5"
+                    style={{ background: "transparent", border: "none", color: p.paid ? "#3D9A5C" : "#F5F3F7", width: "80px" }}
+                  />
+                </div>
+                <select
+                  value={p.currency || CONFIG.clientCurrencies[0]}
+                  onChange={(e) => updateProject(p.id, { currency: e.target.value })}
+                  className="text-[12px] rounded-xl px-2 py-1.5 outline-none"
+                  style={{ background: "#0F0518", border: "1px solid rgba(255,255,255,0.08)", color: "#8A8296" }}
+                >
+                  {CONFIG.clientCurrencies.map((c) => <option key={c}>{c}</option>)}
+                </select>
+                <select
+                  value={p.region || CONFIG.clientRegions[0]}
+                  onChange={(e) => updateProject(p.id, { region: e.target.value })}
+                  className="text-[12px] rounded-xl px-2 py-1.5 outline-none"
+                  style={{ background: "#0F0518", border: "1px solid rgba(255,255,255,0.08)", color: "#8A8296" }}
+                >
+                  {CONFIG.clientRegions.map((r) => <option key={r}>{r}</option>)}
+                </select>
+              </div>
+
+              {/* Дедлайн + футаж — редактируемые */}
+              <div className="flex items-center gap-2 mt-2 flex-wrap">
+                <div className="flex items-center gap-1.5">
+                  <span className="text-[11px]" style={{ color: "#635a75" }}>дедлайн</span>
+                  <input
+                    type="date"
+                    value={p.deadline || ""}
+                    onChange={(e) => updateProject(p.id, { deadline: e.target.value })}
+                    className="text-[12px] rounded-xl px-2 py-1.5 outline-none num"
+                    style={{ background: "#0F0518", border: `1px solid ${overdue ? "#D96E6E" : "rgba(255,255,255,0.08)"}`, color: overdue ? "#D96E6E" : "#8A8296" }}
+                  />
+                </div>
+                {p.deadline && !p.paid && (
+                  <span className="num text-[11px]" style={{ color: overdue ? "#D96E6E" : "#635a75" }}>
+                    {overdue ? `просрочен ${Math.abs(days)}д` : days === 0 ? "сегодня" : `через ${days}д`}
+                  </span>
+                )}
+              </div>
+              <div className="flex items-center gap-1.5 mt-1.5">
+                <span className="text-[11px] flex-shrink-0" style={{ color: "#635a75" }}>🔗</span>
+                <EditableTitle
+                  value={p.footageLink || ""}
+                  onSave={(v) => updateProject(p.id, { footageLink: v })}
+                  className="text-[12px] flex-1 min-w-0"
+                  style={{ color: "#9146FF" }}
+                  placeholder="+ ссылка на футаж"
+                />
+                {p.footageLink && (
+                  <a href={p.footageLink} target="_blank" rel="noreferrer" className="text-[11px] flex-shrink-0" style={{ color: "#635a75" }}>↗</a>
+                )}
               </div>
 
               <div className="flex gap-1.5 mt-2 overflow-x-auto">
@@ -3333,8 +3407,8 @@ function ProjectsTab() {
                     className="text-xs px-2 py-1 rounded-md whitespace-nowrap"
                     style={{
                       background: p.status === s ? "#9146FF" : "#0F0518",
-                      color: p.status === s ? "#0F0518" : "#8A8A8F",
-                      border: "1px solid #3A2459",
+                      color: p.status === s ? "#fff" : "#8A8296",
+                      border: "1px solid rgba(255,255,255,0.08)",
                     }}
                   >
                     {s}
@@ -4438,21 +4512,58 @@ function Resources() {
   const { resources, addResource, updateResource, removeResource, customCategories, addCategory, removeCategory } = useStore();
   const [showForm, setShowForm] = useState(false);
   const [filterType, setFilterType] = useState("all");
+  const [query, setQuery] = useState("");
+  const [expanded, setExpanded] = useState(null);
   const [newCat, setNewCat] = useState("");
   const [showCatManager, setShowCatManager] = useState(false);
 
-  // Базовые категории + свои
   const customTypes = customCategories.resourceTypes || [];
   const allTypes = [...CONFIG.resourceTypes, ...customTypes];
 
   const [form, setForm] = useState({ name: "", type: CONFIG.resourceTypes[0], link: "", note: "" });
+  const [suggested, setSuggested] = useState(null);
 
-  const filtered = filterType === "all" ? resources : resources.filter((r) => r.type === filterType);
+  // Поиск по названию и тексту + фильтр по категории
+  const filtered = resources.filter((r) => {
+    const okType = filterType === "all" || r.type === filterType;
+    if (!okType) return false;
+    if (!query.trim()) return true;
+    const q = query.toLowerCase();
+    return (r.name || "").toLowerCase().includes(q) || (r.note || "").toLowerCase().includes(q);
+  });
+
+  // Группируем по категориям — так проще возвращаться к материалам
+  const grouped = useMemo(() => {
+    const map = {};
+    filtered.forEach((r) => {
+      const key = r.type || "Другое";
+      (map[key] = map[key] || []).push(r);
+    });
+    return Object.entries(map).sort((a, b) => b[1].length - a[1].length);
+  }, [filtered]);
+
+  // При вводе текста подсказываем категорию
+  const onNoteChange = (value) => {
+    setForm((f) => ({ ...f, note: value }));
+    const guess = guessCategory(value);
+    setSuggested(guess && guess !== form.type ? guess : null);
+  };
+
+  const applySuggestion = () => {
+    if (!suggested) return;
+    // Если такой категории ещё нет — заводим её автоматически
+    if (!allTypes.includes(suggested)) addCategory("resourceTypes", suggested);
+    setForm((f) => ({ ...f, type: suggested }));
+    setSuggested(null);
+  };
 
   const submit = () => {
-    if (!form.name.trim()) return;
-    addResource(form);
+    if (!form.name.trim() && !form.note.trim()) return;
+    // Название не обязательно — берём первую строку конспекта
+    const name = form.name.trim() || form.note.trim().split("\n")[0].slice(0, 60);
+    addResource({ ...form, name });
     setForm({ name: "", type: CONFIG.resourceTypes[0], link: "", note: "" });
+    setSuggested(null);
     setShowForm(false);
   };
 
@@ -4469,73 +4580,117 @@ function Resources() {
         </button>
       </div>
 
+      {/* Поиск */}
+      <div className="px-1">
+        <input
+          placeholder="Поиск по названию и тексту…"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          className="w-full px-4 py-3 rounded-2xl text-[15px] outline-none"
+          style={{ background: "#17102A", border: "1px solid rgba(255,255,255,0.08)", color: "#F5F3F7" }}
+        />
+        {query && (
+          <div className="text-[12px] mt-1.5 px-1" style={{ color: "#8A8296" }}>
+            найдено: <span className="num">{filtered.length}</span>
+            <button onClick={() => setQuery("")} className="ml-2" style={{ color: "#9146FF" }}>сбросить</button>
+          </div>
+        )}
+      </div>
+
       {showForm && (
-        <Card className="p-4 mx-1 flex flex-col gap-3">
+        <Card className="p-5 mx-0.5 flex flex-col gap-3">
+          <textarea
+            autoFocus
+            placeholder="Вставь конспект или заметку — категорию подскажу сам"
+            value={form.note}
+            onChange={(e) => onNoteChange(e.target.value)}
+            rows={5}
+            className="px-4 py-3 rounded-2xl text-[15px] outline-none resize-none"
+            style={{ background: "#0F0518", border: "1px solid rgba(255,255,255,0.08)", color: "#F5F3F7", lineHeight: 1.6 }}
+          />
+
+          {/* Подсказка категории */}
+          {suggested && (
+            <button
+              onClick={applySuggestion}
+              className="flex items-center gap-2 px-3.5 py-2.5 rounded-2xl text-left"
+              style={{ background: "#9146FF18", border: "1px solid #9146FF55" }}
+            >
+              <span style={{ fontSize: "15px" }}>✨</span>
+              <span className="text-[13px] flex-1" style={{ color: "#C9C2D6" }}>
+                Похоже на <span style={{ color: "#B07FE8", fontWeight: 600 }}>{suggested}</span> — поставить?
+              </span>
+              <span className="text-[12px]" style={{ color: "#9146FF" }}>Да</span>
+            </button>
+          )}
+
           <input
-            placeholder="Название"
+            placeholder="Название (можно не писать — возьму первую строку)"
             value={form.name}
             onChange={(e) => setForm({ ...form, name: e.target.value })}
-            className="px-3 py-2 rounded-lg text-sm outline-none"
-            style={{ background: "#0F0518", border: "1px solid #3A2459", color: "#EDEDEF" }}
+            className="px-4 py-3 rounded-2xl text-[15px] outline-none"
+            style={{ background: "#0F0518", border: "1px solid rgba(255,255,255,0.08)", color: "#F5F3F7" }}
           />
-          <div className="grid grid-cols-2 gap-2">
+
+          <div className="flex flex-col gap-1.5">
+            <span className="text-[11px] px-1" style={{ color: "#6B6478", letterSpacing: "0.04em" }}>КАТЕГОРИЯ</span>
             <select
               value={form.type}
               onChange={(e) => setForm({ ...form, type: e.target.value })}
-              className="px-3 py-2 rounded-lg text-sm outline-none"
-              style={{ background: "#0F0518", border: "1px solid #3A2459", color: "#EDEDEF" }}
+              className="px-4 py-3 rounded-2xl text-[15px] outline-none"
+              style={{ background: "#0F0518", border: "1px solid rgba(255,255,255,0.08)", color: "#F5F3F7" }}
             >
               {allTypes.map((t) => <option key={t}>{t}</option>)}
             </select>
-            <input
-              placeholder="Ссылка"
-              value={form.link}
-              onChange={(e) => setForm({ ...form, link: e.target.value })}
-              className="px-3 py-2 rounded-lg text-sm outline-none"
-              style={{ background: "#0F0518", border: "1px solid #3A2459", color: "#EDEDEF" }}
-            />
           </div>
+
           <input
-            placeholder="Заметка"
-            value={form.note}
-            onChange={(e) => setForm({ ...form, note: e.target.value })}
-            className="px-3 py-2 rounded-lg text-sm outline-none"
-            style={{ background: "#0F0518", border: "1px solid #3A2459", color: "#EDEDEF" }}
+            placeholder="Ссылка (необязательно)"
+            value={form.link}
+            onChange={(e) => setForm({ ...form, link: e.target.value })}
+            className="px-4 py-3 rounded-2xl text-[15px] outline-none"
+            style={{ background: "#0F0518", border: "1px solid rgba(255,255,255,0.08)", color: "#F5F3F7" }}
           />
-          <button onClick={submit} className="text-sm px-3 py-2 rounded-lg font-medium" style={{ background: "#5FA86E", color: "#0F0518" }}>
+
+          <button onClick={submit} className="text-[15px] px-4 py-3 rounded-2xl font-semibold" style={{ background: "#3D9A5C", color: "#fff" }}>
             Сохранить
           </button>
         </Card>
       )}
 
-      <div className="flex gap-2 px-1 overflow-x-auto pb-1">
+      {/* Фильтр категорий */}
+      <div className="flex gap-2 px-1 overflow-x-auto tabs-scroll">
         <button
           onClick={() => setFilterType("all")}
-          className="text-xs px-3 py-1.5 rounded-full whitespace-nowrap"
-          style={{ background: filterType === "all" ? "#9146FF" : "#3A2459", color: filterType === "all" ? "#0F0518" : "#8A8A8F" }}
+          className="text-[13px] px-3.5 py-1.5 rounded-full whitespace-nowrap"
+          style={{ background: filterType === "all" ? "#9146FF" : "rgba(255,255,255,0.06)", color: filterType === "all" ? "#fff" : "#8A8296" }}
         >
-          Все
+          Все ({resources.length})
         </button>
-        {allTypes.map((t) => (
-          <button
-            key={t}
-            onClick={() => setFilterType(t)}
-            className="text-xs px-3 py-1.5 rounded-full whitespace-nowrap"
-            style={{ background: filterType === t ? "#9146FF" : "#3A2459", color: filterType === t ? "#0F0518" : "#8A8A8F" }}
-          >
-            {t}
-          </button>
-        ))}
+        {allTypes.map((t) => {
+          const cnt = resources.filter((r) => r.type === t).length;
+          if (cnt === 0 && !customTypes.includes(t)) return null;
+          return (
+            <button
+              key={t}
+              onClick={() => setFilterType(t)}
+              className="text-[13px] px-3.5 py-1.5 rounded-full whitespace-nowrap"
+              style={{ background: filterType === t ? "#9146FF" : "rgba(255,255,255,0.06)", color: filterType === t ? "#fff" : "#8A8296" }}
+            >
+              {t} ({cnt})
+            </button>
+          );
+        })}
         <button
           onClick={() => setShowCatManager((s) => !s)}
-          className="text-xs px-3 py-1.5 rounded-full whitespace-nowrap"
+          className="text-[13px] px-3.5 py-1.5 rounded-full whitespace-nowrap"
           style={{ background: "transparent", color: "#9146FF", border: "1px dashed #9146FF55" }}
         >
-          ⚙ категории
+          ⚙
         </button>
       </div>
 
-      {/* Менеджер своих категорий */}
+      {/* Менеджер категорий */}
       {showCatManager && (
         <Card className="p-4 mx-1 flex flex-col gap-3">
           <span className="text-[13px] font-medium" style={{ color: "#F5F3F7" }}>Свои категории</span>
@@ -4552,9 +4707,7 @@ function Resources() {
               onClick={() => { addCategory("resourceTypes", newCat); setNewCat(""); }}
               className="px-4 rounded-xl text-[14px] font-semibold"
               style={{ background: "#9146FF", color: "#fff" }}
-            >
-              +
-            </button>
+            >+</button>
           </div>
           {customTypes.length > 0 && (
             <div className="flex gap-1.5 flex-wrap">
@@ -4566,76 +4719,116 @@ function Resources() {
               ))}
             </div>
           )}
-          <p className="text-[11px]" style={{ color: "#635a75" }}>Базовые категории удалить нельзя, только свои.</p>
         </Card>
       )}
 
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-2 px-1">
-        {filtered.map((r) => (
-          <Card key={r.id} className="p-3">
-            <div className="flex justify-between items-start gap-2">
-              <div className="flex flex-col gap-1 flex-1 min-w-0">
-                <EditableTitle
-                  value={r.name}
-                  onSave={(v) => updateResource(r.id, { name: v })}
-                  className="text-[15px] font-semibold"
-                  style={{ color: "#F5F3F7" }}
-                />
-                {/* Тип — переключается тапом */}
-                <div className="flex gap-1 flex-wrap mt-0.5">
-                  {allTypes.map((t) => {
-                    const on = r.type === t;
-                    return (
-                      <button
-                        key={t}
-                        onClick={() => updateResource(r.id, { type: t })}
-                        className="text-[11px] px-2 py-0.5 rounded-full"
-                        style={{
-                          background: on ? "#9146FF" : "transparent",
-                          color: on ? "#fff" : "#6B6478",
-                          border: `1px solid ${on ? "#9146FF" : "rgba(255,255,255,0.08)"}`,
-                        }}
-                      >
-                        {t}
-                      </button>
-                    );
-                  })}
-                </div>
-                {/* Заметка — редактируется */}
-                <EditableTitle
-                  value={r.note || ""}
-                  onSave={(v) => updateResource(r.id, { note: v })}
-                  placeholder="+ заметка"
-                  className="text-[13px] mt-1"
-                  style={{ color: "#8A8296" }}
-                />
-                {/* Ссылка — редактируется, и открывается */}
-                <div className="flex items-center gap-2 mt-1">
-                  <EditableTitle
-                    value={r.link || ""}
-                    onSave={(v) => updateResource(r.id, { link: v })}
-                    placeholder="+ ссылка"
-                    className="text-[12px] flex-1 min-w-0"
-                    style={{ color: "#9146FF" }}
-                  />
-                  {r.link && (
-                    <a href={r.link} target="_blank" rel="noreferrer" className="text-[11px] flex-shrink-0" style={{ color: "#6B6478" }}>
-                      ↗
-                    </a>
-                  )}
-                </div>
-              </div>
-              <DeleteButton onDelete={() => removeResource(r.id)} itemName="этот ресурс" />
+      {/* Компактный список, сгруппированный по категориям */}
+      <div className="flex flex-col gap-4 px-1">
+        {grouped.map(([category, items]) => (
+          <div key={category} className="flex flex-col gap-1.5">
+            <div className="flex items-baseline gap-2 px-1">
+              <span className="text-[13px] font-semibold" style={{ color: "#C9C2D6" }}>{category}</span>
+              <span className="num text-[11px]" style={{ color: "#635a75" }}>{items.length}</span>
             </div>
-          </Card>
-        ))}
-        {filtered.length === 0 && (
-          <div className="md:col-span-2">
-            <EmptyState icon="🧰" title="Пусто" hint="Софт, плагины, книги, practice footage — всё в одном месте." />
+            {items.map((r) => {
+              const isOpen = expanded === r.id;
+              return (
+                <Card key={r.id} className="overflow-hidden">
+                  {/* Свёрнутая строка — только название */}
+                  <div className="flex items-center gap-2 p-3">
+                    <button
+                      onClick={() => setExpanded(isOpen ? null : r.id)}
+                      className="flex-1 text-left min-w-0"
+                    >
+                      <span className="text-[14px] block truncate" style={{ color: "#F5F3F7" }}>{r.name}</span>
+                      {!isOpen && r.note && (
+                        <span className="text-[12px] block truncate mt-0.5" style={{ color: "#6B6478" }}>{r.note}</span>
+                      )}
+                    </button>
+                    <span
+                      className="text-[11px] flex-shrink-0"
+                      style={{ color: "#635a75", transform: isOpen ? "rotate(180deg)" : "none", transition: "transform 0.2s" }}
+                    >▾</span>
+                    <DeleteButton onDelete={() => removeResource(r.id)} itemName="этот ресурс" />
+                  </div>
+
+                  {/* Раскрытое — полный текст и редактирование */}
+                  {isOpen && (
+                    <div className="px-3 pb-3 flex flex-col gap-2.5" style={{ animation: "slideUp 0.2s ease" }}>
+                      <EditableTitle
+                        value={r.name}
+                        onSave={(v) => updateResource(r.id, { name: v })}
+                        className="text-[14px] font-semibold"
+                        style={{ color: "#F5F3F7" }}
+                      />
+                      <select
+                        value={r.type}
+                        onChange={(e) => updateResource(r.id, { type: e.target.value })}
+                        className="text-[13px] rounded-xl px-3 py-2 outline-none self-start"
+                        style={{ background: "#0F0518", border: "1px solid rgba(255,255,255,0.08)", color: "#8A8296" }}
+                      >
+                        {allTypes.map((t) => <option key={t}>{t}</option>)}
+                      </select>
+                      <ResourceNote value={r.note || ""} onSave={(v) => updateResource(r.id, { note: v })} />
+                      <div className="flex items-center gap-2">
+                        <EditableTitle
+                          value={r.link || ""}
+                          onSave={(v) => updateResource(r.id, { link: v })}
+                          placeholder="+ ссылка"
+                          className="text-[12px] flex-1 min-w-0"
+                          style={{ color: "#9146FF" }}
+                        />
+                        {r.link && (
+                          <a href={r.link} target="_blank" rel="noreferrer" className="text-[11px]" style={{ color: "#635a75" }}>↗</a>
+                        )}
+                      </div>
+                    </div>
+                  )}
+                </Card>
+              );
+            })}
           </div>
+        ))}
+
+        {filtered.length === 0 && (
+          <EmptyState
+            icon="🧰"
+            title={query ? "Ничего не нашлось" : "Пусто"}
+            hint={query ? "Попробуй другое слово или сбрось поиск." : "Вставь конспект — категорию подскажу автоматически."}
+          />
         )}
       </div>
     </div>
+  );
+}
+
+/* Многострочная заметка ресурса с локальным состоянием */
+function ResourceNote({ value, onSave }) {
+  const [draft, setDraft] = useState(value);
+  const timer = useRef(null);
+  const dirty = useRef(false);
+
+  useEffect(() => { if (!dirty.current) setDraft(value); }, [value]);
+
+  const handle = (v) => {
+    setDraft(v);
+    dirty.current = true;
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = setTimeout(() => { onSave(v); dirty.current = false; }, 500);
+  };
+
+  useEffect(() => () => { if (timer.current) clearTimeout(timer.current); }, []);
+
+  return (
+    <textarea
+      value={draft}
+      onChange={(e) => handle(e.target.value)}
+      onBlur={() => { if (dirty.current) { onSave(draft); dirty.current = false; } }}
+      placeholder="Текст конспекта"
+      rows={6}
+      className="px-3 py-2.5 rounded-xl text-[13px] outline-none w-full"
+      style={{ background: "#0F0518", border: "1px solid rgba(255,255,255,0.08)", color: "#C9C2D6", lineHeight: 1.6, resize: "vertical" }}
+    />
   );
 }
 
