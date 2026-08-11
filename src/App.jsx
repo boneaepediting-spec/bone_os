@@ -487,6 +487,8 @@ function StoreProvider({ children }) {
   );
   // Ручные значения по целям без автоподсчёта: { "2026-W30": { custom1: 2 } }
   const [weeklyManual, setWeeklyManual] = useState({});
+  // Свои недельные цели: { id, label, target, source }
+  const [customWeeklyGoals, setCustomWeeklyGoals] = useState([]);
 
   const [isLoaded, setIsLoaded] = useState(false);
   const [storageStatus, setStorageStatus] = useState('cloud');
@@ -516,6 +518,7 @@ function StoreProvider({ children }) {
     customCategories: [customCategories, setCustomCategories],
     weeklyTargets: [weeklyTargets, setWeeklyTargets],
     weeklyManual: [weeklyManual, setWeeklyManual],
+    customWeeklyGoals: [customWeeklyGoals, setCustomWeeklyGoals],
   };
 
   const applySnapshot = (snapshot) => {
@@ -608,7 +611,7 @@ function StoreProvider({ children }) {
     return () => clearTimeout(saveTimer.current);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [content, audience, tgPosts, projects, ideas, reflections, trends,
-      insights, retention, outreach, inspiration, resources, upgrades, audienceGoals, contentGoals, goals, customCategories, weeklyTargets, weeklyManual, isLoaded]);
+      insights, retention, outreach, inspiration, resources, upgrades, audienceGoals, contentGoals, goals, customCategories, weeklyTargets, weeklyManual, customWeeklyGoals, isLoaded]);
 
   const reconnectStorage = async () => {
     const ok = await retryCloud();
@@ -842,6 +845,13 @@ function StoreProvider({ children }) {
   const removeResource = (id) =>
     setResources((prev) => prev.filter((r) => r.id !== id));
 
+  const addWeeklyGoal = (goal) =>
+    setCustomWeeklyGoals((prev) => [...prev, { id: `wg${Date.now()}`, source: "manual", ...goal }]);
+  const removeWeeklyGoal = (id) =>
+    setCustomWeeklyGoals((prev) => prev.filter((g) => g.id !== id));
+  const updateWeeklyGoal = (id, patch) =>
+    setCustomWeeklyGoals((prev) => prev.map((g) => (g.id === id ? { ...g, ...patch } : g)));
+
   const setWeeklyTarget = (goalId, value) =>
     setWeeklyTargets((prev) => ({ ...prev, [goalId]: value === "" ? 0 : Number(value) }));
 
@@ -931,6 +941,7 @@ function StoreProvider({ children }) {
     customCategories, addCategory, removeCategory,
     weeklyTargets, setWeeklyTarget,
     weeklyManual, setWeeklyManualValue,
+    customWeeklyGoals, addWeeklyGoal, removeWeeklyGoal, updateWeeklyGoal,
     updateAudienceEntry, removeAudienceEntry,
     isLoaded,
     storageStatus, reconnectStorage, lastSavedAt,
@@ -999,6 +1010,12 @@ function guessCategory(text) {
     if (hint.words.some((w) => lower.includes(w))) return hint.category;
   }
   return null;
+}
+
+/* Сколько дней до дедлайна: отрицательное = просрочен */
+function dueIn(deadline) {
+  if (!deadline) return null;
+  return Math.ceil((new Date(deadline) - new Date()) / 86400000);
 }
 
 function pillarById(id) {
@@ -1553,9 +1570,86 @@ function Dashboard({ onGoTab }) {
         );
       })()}
 
+      {/* Что нужно сделать — собирается автоматически по всем модулям */}
+      {(() => {
+        const tasks = [];
+        const todayStr = new Date().toISOString().slice(0, 10);
+
+        // Просроченные и горящие проекты
+        projects.filter((p) => !p.paid && !p.archived && p.deadline).forEach((p) => {
+          const d = dueIn(p.deadline);
+          if (d < 0) tasks.push({ id: `pr${p.id}`, urgency: 0, icon: "🔥", text: `«${p.videoTitle || p.client}» просрочен на ${Math.abs(d)} д`, hint: p.client, tab: "projects" });
+          else if (d <= 2) tasks.push({ id: `pr${p.id}`, urgency: 1, icon: "⏰", text: `«${p.videoTitle || p.client}» сдать ${d === 0 ? "сегодня" : `через ${d} д`}`, hint: p.client, tab: "projects" });
+        });
+
+        // Сданные, но неоплаченные
+        const unpaidDone = projects.filter((p) => !p.paid && !p.archived && p.status === "Сдано");
+        if (unpaidDone.length) {
+          const sum = unpaidDone.reduce((s, p) => s + (Number(p.payment) || 0), 0);
+          tasks.push({ id: "unpaid", urgency: 1, icon: "💰", text: `Забрать оплату: ${unpaidDone.length} проект(а) на $${sum.toLocaleString()}`, hint: "сдано, но не оплачено", tab: "projects" });
+        }
+
+        // Контент на сегодня
+        content.filter((c) => c.date === todayStr && c.status !== "Опубликовано").forEach((c) => {
+          tasks.push({ id: `c${c.id}`, urgency: 1, icon: "▦", text: `Сегодня по плану: ${c.title}`, hint: c.status, tab: "planner" });
+        });
+
+        // Лиды, которым не написал
+        const notSent = outreach.filter((o) => o.status === "new").length;
+        if (notSent) tasks.push({ id: "leads", urgency: 2, icon: "📮", text: `Написать ${notSent} лид(ам)`, hint: "в аутриче ждут", tab: "projects" });
+
+        // Ответили — но не превратил в проект
+        const replied = outreach.filter((o) => o.status === "replied").length;
+        if (replied) tasks.push({ id: "replied", urgency: 0, icon: "✉️", text: `${replied} лид(ов) ответили — не упусти`, hint: "создай проект", tab: "projects" });
+
+        // Идеи без даты
+        const looseIdeas = content.filter((c) => c.status === "Идея" && !c.date).length;
+        if (looseIdeas >= 3) tasks.push({ id: "ideas", urgency: 3, icon: "💡", text: `${looseIdeas} идей без даты — поставь в план`, hint: "воронка стоит", tab: "planner" });
+
+        const sortedTasks = tasks.sort((a, b) => a.urgency - b.urgency).slice(0, 6);
+        const hot = sortedTasks.filter((t) => t.urgency === 0).length;
+
+        return (
+          <Card className="p-5 mx-1" style={hot ? { borderColor: "rgba(217,110,110,0.3)" } : {}}>
+            <div className="flex items-center justify-between mb-3.5">
+              <span className="text-[17px] font-semibold" style={{ color: "#F5F3F7" }}>Что сделать сейчас</span>
+              {hot > 0 && (
+                <span className="text-[11px] px-2.5 py-1 rounded-full" style={{ background: "#D96E6E20", color: "#D96E6E", fontWeight: 600 }}>
+                  {hot} горит
+                </span>
+              )}
+            </div>
+            {sortedTasks.length === 0 ? (
+              <div className="text-[14px]" style={{ color: "#8A8296" }}>
+                Всё под контролем. Хочешь двигаться — запиши новую идею или напиши лиду.
+              </div>
+            ) : (
+              <div className="flex flex-col gap-2.5">
+                {sortedTasks.map((t) => (
+                  <button
+                    key={t.id}
+                    onClick={() => onGoTab && onGoTab(t.tab)}
+                    className="flex items-start gap-3 text-left w-full"
+                  >
+                    <span style={{ fontSize: "15px", lineHeight: 1.3 }}>{t.icon}</span>
+                    <div className="flex flex-col flex-1 min-w-0">
+                      <span className="text-[14px]" style={{ color: t.urgency === 0 ? "#E88B8B" : "#F5F3F7", lineHeight: 1.4 }}>
+                        {t.text}
+                      </span>
+                      {t.hint && <span className="text-[11px] mt-0.5" style={{ color: "#635a75" }}>{t.hint}</span>}
+                    </div>
+                    <span className="text-[12px] flex-shrink-0 mt-0.5" style={{ color: "#4A4358" }}>›</span>
+                  </button>
+                ))}
+              </div>
+            )}
+          </Card>
+        );
+      })()}
+
       {/* Today / next up */}
       <Card className="p-4 mx-1">
-        <div className="text-sm font-medium mb-3" style={{ color: "#EDEDEF" }}>Горит сейчас</div>
+        <div className="text-sm font-medium mb-3" style={{ color: "#EDEDEF" }}>В работе</div>
         <div className="flex flex-col gap-2">
           {todayFocus.length === 0 && (
             <div className="text-xs" style={{ color: "#8A8A8F" }}>Всё опубликовано — добавь новую идею.</div>
@@ -2484,10 +2578,13 @@ function getWeekKey(date = new Date()) {
 function WeeklySystem() {
   const {
     weeklyTargets, setWeeklyTarget, weeklyManual, setWeeklyManualValue,
+    customWeeklyGoals, addWeeklyGoal, removeWeeklyGoal, updateWeeklyGoal,
     content, tgPosts, outreach,
   } = useStore();
   const [weekOffset, setWeekOffset] = useState(0);
   const [editTargets, setEditTargets] = useState(false);
+  const [showAdd, setShowAdd] = useState(false);
+  const [newGoal, setNewGoal] = useState({ label: "", target: "", source: "manual" });
 
   const weekStart = useMemo(() => {
     const d = startOfWeek();
@@ -2520,11 +2617,26 @@ function WeeklySystem() {
     }
   };
 
-  const goals = CONFIG.weeklyGoals.map((g) => {
-    const target = Number(weeklyTargets[g.id]) || 0;
-    const actual = getActual(g);
-    return { ...g, target, actual, left: Math.max(0, target - actual), done: target > 0 && actual >= target };
-  });
+  // Базовые цели + свои. У своих target хранится в самой цели.
+  const goals = [
+    ...CONFIG.weeklyGoals.map((g) => {
+      const target = Number(weeklyTargets[g.id]) || 0;
+      const actual = getActual(g);
+      return { ...g, target, actual, left: Math.max(0, target - actual), done: target > 0 && actual >= target, custom: false };
+    }),
+    ...customWeeklyGoals.map((g) => {
+      const target = Number(g.target) || 0;
+      const actual = getActual(g);
+      return { ...g, target, actual, left: Math.max(0, target - actual), done: target > 0 && actual >= target, custom: true };
+    }),
+  ];
+
+  const submitGoal = () => {
+    if (!newGoal.label.trim() || !newGoal.target) return;
+    addWeeklyGoal({ label: newGoal.label.trim(), target: Number(newGoal.target), source: newGoal.source });
+    setNewGoal({ label: "", target: "", source: "manual" });
+    setShowAdd(false);
+  };
 
   const doneCount = goals.filter((g) => g.done).length;
   const totalProgress = goals.reduce((s, g) => s + Math.min(1, g.target ? g.actual / g.target : 0), 0);
@@ -2577,15 +2689,64 @@ function WeeklySystem() {
 
       {/* Цели недели */}
       <div className="flex items-center justify-between px-1">
-        <span className="text-sm font-medium" style={{ color: "#F0EEF5" }}>Цели недели</span>
-        <button
-          onClick={() => setEditTargets((s) => !s)}
-          className="text-xs px-3 py-1.5 rounded-lg"
-          style={{ background: "#17092A", color: "#9146FF", border: "1px solid #2E1B47" }}
-        >
-          {editTargets ? "Готово" : "⚙ Изменить цели"}
-        </button>
+        <span className="text-[15px] font-semibold" style={{ color: "#F5F3F7" }}>Цели недели</span>
+        <div className="flex gap-2">
+          <button
+            onClick={() => setEditTargets((s) => !s)}
+            className="text-[13px] px-3 py-1.5 rounded-full"
+            style={{ background: "rgba(255,255,255,0.06)", color: "#9146FF" }}
+          >
+            {editTargets ? "Готово" : "⚙ Цифры"}
+          </button>
+          <button
+            onClick={() => setShowAdd((s) => !s)}
+            className="text-[13px] px-3.5 py-1.5 rounded-full font-semibold"
+            style={{ background: "#9146FF", color: "#fff" }}
+          >
+            {showAdd ? "Закрыть" : "+ Цель"}
+          </button>
+        </div>
       </div>
+
+      {showAdd && (
+        <Card className="p-4 mx-1 flex flex-col gap-3">
+          <input
+            autoFocus
+            placeholder="Например: 2 съёмочных дня"
+            value={newGoal.label}
+            onChange={(e) => setNewGoal({ ...newGoal, label: e.target.value })}
+            className="px-4 py-3 rounded-2xl text-[15px] outline-none"
+            style={{ background: "#0F0518", border: "1px solid rgba(255,255,255,0.08)", color: "#F5F3F7" }}
+          />
+          <div className="flex flex-col gap-1.5">
+            <span className="text-[11px] px-1" style={{ color: "#6B6478" }}>ЧТО СЧИТАЕМ</span>
+            <select
+              value={newGoal.source}
+              onChange={(e) => setNewGoal({ ...newGoal, source: e.target.value })}
+              className="px-4 py-3 rounded-2xl text-[15px] outline-none"
+              style={{ background: "#0F0518", border: "1px solid rgba(255,255,255,0.08)", color: "#F5F3F7" }}
+            >
+              <option value="manual">Отмечаю сам</option>
+              <option value="content_published">Опубликованные видео</option>
+              <option value="tg_posts">Посты в Telegram</option>
+              <option value="outreach_sent">Написал лидам</option>
+            </select>
+          </div>
+          <div className="flex flex-col gap-1.5">
+            <span className="text-[11px] px-1" style={{ color: "#6B6478" }}>СКОЛЬКО ЗА НЕДЕЛЮ</span>
+            <NumInput
+              placeholder="3"
+              value={newGoal.target}
+              onCommit={(v) => setNewGoal((g) => ({ ...g, target: v }))}
+              className="px-4 py-3 rounded-2xl text-[15px] outline-none num w-full"
+              style={{ background: "#0F0518", border: "1px solid rgba(255,255,255,0.08)", color: "#F5F3F7" }}
+            />
+          </div>
+          <button onClick={submitGoal} className="text-[15px] px-4 py-3 rounded-2xl font-semibold" style={{ background: "#3D9A5C", color: "#fff" }}>
+            Добавить цель
+          </button>
+        </Card>
+      )}
 
       <div className="flex flex-col gap-2 px-1">
         {goals.map((g) => {
@@ -2596,37 +2757,40 @@ function WeeklySystem() {
               <div className="flex items-start justify-between gap-3 mb-2">
                 <div className="flex flex-col flex-1 min-w-0">
                   <div className="flex items-center gap-2">
-                    {g.done && <span style={{ color: "#5FA86E", fontSize: "13px" }}>✓</span>}
-                    <span className="text-sm font-medium" style={{ color: g.done ? "#5FA86E" : "#F0EEF5" }}>{g.label}</span>
+                    {g.done && <span style={{ color: "#3D9A5C", fontSize: "13px" }}>✓</span>}
+                    <span className="text-[15px] font-medium" style={{ color: g.done ? "#3D9A5C" : "#F5F3F7" }}>{g.label}</span>
                   </div>
-                  <span className="text-[10px] mt-0.5" style={{ color: "#635a75" }}>
-                    {isAuto ? `считается автоматически ${sourceLabel[g.source]}` : "вводишь вручную"}
+                  <span className="text-[11px] mt-0.5" style={{ color: "#635a75" }}>
+                    {isAuto ? `авто ${sourceLabel[g.source] || ""}` : "отмечаю сам"}
                   </span>
                 </div>
 
                 {/* Цифры: сделано / цель */}
                 <div className="flex items-baseline gap-1 flex-shrink-0">
                   {isAuto ? (
-                    <span className="num text-lg" style={{ color: g.done ? "#5FA86E" : "#F0EEF5" }}>{g.actual}</span>
+                    <span className="num text-lg" style={{ color: g.done ? "#3D9A5C" : "#F5F3F7" }}>{g.actual}</span>
                   ) : (
                     <NumInput
                       value={manual[g.id] ?? ""}
                       placeholder="0"
                       onCommit={(v) => setWeeklyManualValue(weekKey, g.id, v)}
                       className="num text-lg text-right rounded-lg outline-none"
-                      style={{ background: "#0F0518", border: "1px solid #2E1B47", color: "#F0EEF5", width: "56px", padding: "2px 6px" }}
+                      style={{ background: "#0F0518", border: "1px solid #2E1B47", color: "#F5F3F7", width: "56px", padding: "2px 6px" }}
                     />
                   )}
                   <span className="num text-sm" style={{ color: "#635a75" }}>/</span>
                   {editTargets ? (
                     <NumInput
                       value={g.target || ""}
-                      onCommit={(v) => setWeeklyTarget(g.id, v)}
+                      onCommit={(v) => g.custom ? updateWeeklyGoal(g.id, { target: Number(v) || 0 }) : setWeeklyTarget(g.id, v)}
                       className="num text-lg text-right rounded-lg outline-none"
                       style={{ background: "#0F0518", border: "1px solid #9146FF", color: "#9146FF", width: "52px", padding: "2px 6px" }}
                     />
                   ) : (
                     <span className="num text-lg" style={{ color: "#635a75" }}>{g.target}</span>
+                  )}
+                  {g.custom && (
+                    <DeleteButton onDelete={() => removeWeeklyGoal(g.id)} itemName="эту цель" />
                   )}
                 </div>
               </div>
@@ -3173,12 +3337,6 @@ function ProjectsTab() {
   };
 
   // Сколько дней до дедлайна (Due In в Notion)
-  const dueIn = (deadline) => {
-    if (!deadline) return null;
-    const days = Math.ceil((new Date(deadline) - new Date()) / 86400000);
-    return days;
-  };
-
   return (
     <div className="flex flex-col gap-4">
       <div className="flex items-center justify-end gap-2 px-1">
@@ -3909,7 +4067,7 @@ function Goals() {
   const [showForm, setShowForm] = useState(false);
   const [form, setForm] = useState({ title: "", metric: "manual", target: "" });
 
-  const ctx = { content, audience, projects };
+  const ctx = { content, audience, projects, outreach };
 
   const metricMeta = (id) => CONFIG.goalMetrics.find((m) => m.id === id) || CONFIG.goalMetrics[CONFIG.goalMetrics.length - 1];
 
