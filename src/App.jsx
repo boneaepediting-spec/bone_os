@@ -56,9 +56,15 @@ const CONFIG = {
   statuses: ["Идея", "Сценарий", "Съёмка", "Монтаж", "Опубликовано"],
   tgTags: [
     { id: "insight", label: "Инсайт", color: "#9146FF" },
-    { id: "case", label: "Кейс", color: "#5FA86E" },
+    { id: "case", label: "Кейс", color: "#3D9A5C" },
     { id: "behind", label: "Закулисье", color: "#B07FD9" },
     { id: "mistake", label: "Ошибка", color: "#D96E6E" },
+    { id: "howto", label: "Разбор", color: "#6E9CD9" },
+    { id: "tools", label: "Инструменты", color: "#D9A03B" },
+    { id: "personal", label: "Личное", color: "#E88BA0" },
+    { id: "product", label: "Продукт", color: "#7FD9C4" },
+    { id: "news", label: "Новость", color: "#8A7BE8" },
+    { id: "opinion", label: "Мнение", color: "#D98B5F" },
   ],
   tgStatuses: ["Идея", "Готово", "Опубликовано"],
   clientRegions: ["CIS", "US", "Другое"],
@@ -3094,8 +3100,9 @@ function TelegramHub() {
   const { tgPosts, addTgPost, updateTgPost, removeTgPost } = useStore();
   const [showForm, setShowForm] = useState(false);
   const [filterTag, setFilterTag] = useState("all");
+  const [expandedPost, setExpandedPost] = useState(null);
   const today = new Date().toISOString().slice(0, 10);
-  const [form, setForm] = useState({ title: "", tagId: CONFIG.tgTags[0].id, status: "Опубликовано", date: today, reach: "" });
+  const [form, setForm] = useState({ title: "", body: "", tagId: CONFIG.tgTags[0].id, status: "Опубликовано", date: today });
 
   const tagById = (id) => CONFIG.tgTags.find((t) => t.id === id);
   const filtered = filterTag === "all" ? tgPosts : tgPosts.filter((p) => p.tagId === filterTag);
@@ -3105,8 +3112,8 @@ function TelegramHub() {
 
   const submit = () => {
     if (!form.title.trim()) return;
-    addTgPost({ ...form, reach: form.reach === "" ? 0 : Number(form.reach) });
-    setForm({ title: "", tagId: CONFIG.tgTags[0].id, status: "Опубликовано", date: today, reach: "" });
+    addTgPost({ ...form, reach: 0 });
+    setForm({ title: "", body: "", tagId: CONFIG.tgTags[0].id, status: "Опубликовано", date: today });
     setShowForm(false);
   };
 
@@ -3132,14 +3139,27 @@ function TelegramHub() {
         <Card className="p-5 mx-0.5 flex flex-col gap-3.5">
           <input
             autoFocus
-            placeholder="О чём пост"
+            placeholder="О чём пост (заголовок)"
             value={form.title}
             onChange={(e) => setForm({ ...form, title: e.target.value })}
             className="px-4 py-3 rounded-2xl text-[15px] outline-none"
             style={{ background: "#0F0518", border: "1px solid rgba(255,255,255,0.08)", color: "#F5F3F7" }}
           />
 
-          {/* Тег */}
+          {/* Текст самого поста */}
+          <div className="flex flex-col gap-1.5">
+            <span className="text-[11px] px-1" style={{ color: "#6B6478", letterSpacing: "0.04em" }}>ТЕКСТ ПОСТА</span>
+            <textarea
+              placeholder="Пиши пост прямо здесь — потом скопируешь в Telegram"
+              value={form.body}
+              onChange={(e) => setForm({ ...form, body: e.target.value })}
+              rows={8}
+              className="px-4 py-3 rounded-2xl text-[15px] outline-none"
+              style={{ background: "#0F0518", border: "1px solid rgba(255,255,255,0.08)", color: "#F5F3F7", lineHeight: 1.65, resize: "vertical" }}
+            />
+          </div>
+
+          {/* Рубрика */}
           <div className="flex flex-col gap-1.5">
             <span className="text-[11px] px-1" style={{ color: "#6B6478", letterSpacing: "0.04em" }}>РУБРИКА</span>
             <div className="flex gap-1.5 flex-wrap">
@@ -3164,27 +3184,15 @@ function TelegramHub() {
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-2.5">
-            <div className="flex flex-col gap-1.5">
-              <span className="text-[11px] px-1" style={{ color: "#6B6478", letterSpacing: "0.04em" }}>ДАТА</span>
-              <input
-                type="date"
-                value={form.date}
-                onChange={(e) => setForm({ ...form, date: e.target.value })}
-                className="px-4 py-3 rounded-2xl text-[15px] outline-none num"
-                style={{ background: "#0F0518", border: "1px solid rgba(255,255,255,0.08)", color: "#F5F3F7" }}
-              />
-            </div>
-            <div className="flex flex-col gap-1.5">
-              <span className="text-[11px] px-1" style={{ color: "#6B6478", letterSpacing: "0.04em" }}>ОХВАТ</span>
-              <NumInput
-                placeholder="0"
-                value={form.reach}
-                onCommit={(v) => setForm((f) => ({ ...f, reach: v }))}
-                className="px-4 py-3 rounded-2xl text-[15px] outline-none num w-full"
-                style={{ background: "#0F0518", border: "1px solid rgba(255,255,255,0.08)", color: "#F5F3F7" }}
-              />
-            </div>
+          <div className="flex flex-col gap-1.5">
+            <span className="text-[11px] px-1" style={{ color: "#6B6478", letterSpacing: "0.04em" }}>ДАТА</span>
+            <input
+              type="date"
+              value={form.date}
+              onChange={(e) => setForm({ ...form, date: e.target.value })}
+              className="px-4 py-3 rounded-2xl text-[15px] outline-none num"
+              style={{ background: "#0F0518", border: "1px solid rgba(255,255,255,0.08)", color: "#F5F3F7" }}
+            />
           </div>
 
           <div className="flex gap-1.5">
@@ -3242,6 +3250,7 @@ function TelegramHub() {
       <div className="flex flex-col gap-3">
         {sorted.map((post) => {
           const tag = tagById(post.tagId);
+          const isOpen = expandedPost === post.id;
           return (
             <Card key={post.id} className="p-4 mx-0.5">
               <div className="flex justify-between items-start gap-2">
@@ -3269,11 +3278,42 @@ function TelegramHub() {
                 <DeleteButton onDelete={() => removeTgPost(post.id)} itemName="этот пост" />
               </div>
 
-              {/* Охват */}
+              {/* Текст поста — сворачивается */}
+              {!isOpen && post.body && (
+                <p className="text-[13px] mt-2.5" style={{ color: "#8A8296", lineHeight: 1.5, display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden" }}>
+                  {post.body}
+                </p>
+              )}
+
+              <button
+                onClick={() => setExpandedPost(isOpen ? null : post.id)}
+                className="text-[12px] mt-2"
+                style={{ color: "#9146FF" }}
+              >
+                {isOpen ? "Свернуть" : post.body ? "Открыть текст" : "+ Добавить текст"}
+              </button>
+
+              {isOpen && (
+                <div className="flex flex-col gap-2 mt-2" style={{ animation: "slideUp 0.2s ease" }}>
+                  <ResourceNote value={post.body || ""} onSave={(v) => updateTgPost(post.id, { body: v })} />
+                  {post.body && (
+                    <button
+                      onClick={() => navigator.clipboard?.writeText(post.body)}
+                      className="text-[12px] px-3 py-2 rounded-xl self-start"
+                      style={{ background: "rgba(255,255,255,0.06)", color: "#9146FF" }}
+                    >
+                      Скопировать текст
+                    </button>
+                  )}
+                </div>
+              )}
+
+              {/* Охват — вписываешь потом, когда появится */}
               <div className="flex items-center gap-2 mt-3">
                 <span className="text-[12px]" style={{ color: "#6B6478" }}>Охват</span>
                 <NumInput
                   value={post.reach ?? 0}
+                  placeholder="появится позже"
                   onCommit={(v) => updateTgPost(post.id, { reach: Number(v) || 0 })}
                   className="num text-[15px] rounded-xl outline-none px-3 py-1.5 flex-1"
                   style={{ background: "#0F0518", border: "1px solid rgba(255,255,255,0.08)", color: "#F5F3F7" }}
@@ -3283,7 +3323,7 @@ function TelegramHub() {
           );
         })}
         {sorted.length === 0 && (
-          <EmptyState icon="✈" title="Пока нет постов" hint="Вышел пост в Telegram — жми «+ Пост» и запиши, о чём он и какой охват." />
+          <EmptyState icon="✈" title="Пока нет постов" hint="Вышел пост — жми «+ Пост». Охват впишешь позже, когда наберётся." />
         )}
       </div>
     </div>
