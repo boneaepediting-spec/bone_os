@@ -100,7 +100,16 @@ const CONFIG = {
   ],
 
   // Ресурсы
-  resourceTypes: ["Софт", "Плагин", "Книга", "Курс", "Footage", "Другое"],
+  resourceTypes: [
+    // Монтаж и постпродакшн
+    "Монтаж", "Цветокор", "Звук", "Графика/моушн", "VFX", "Титры/субтитры",
+    // Материалы
+    "Пресеты", "LUTs", "Плагины", "Шрифты", "Музыка", "SFX", "Футаж", "Шаблоны",
+    // Съёмка
+    "Съёмка", "Свет", "Техника",
+    // Работа и рост
+    "Софт", "Клиенты", "Продвижение", "Обучение", "Референсы", "Другое",
+  ],
 
   // Автоподсказка категории по ключевым словам в тексте конспекта.
   // Проверяется сверху вниз, первое совпадение выигрывает.
@@ -121,17 +130,36 @@ const CONFIG = {
   // Планы кадров для раскадровки
   shotTypes: ["Крупный", "Средний", "Общий", "Деталь", "Экран", "B-roll"],
 
+  // Группы категорий — чтобы фильтр не превращался в длинную ленту
+  resourceGroups: [
+    { name: "Пост", types: ["Монтаж", "Цветокор", "Звук", "Графика/моушн", "VFX", "Титры/субтитры"] },
+    { name: "Материалы", types: ["Пресеты", "LUTs", "Плагины", "Шрифты", "Музыка", "SFX", "Футаж", "Шаблоны"] },
+    { name: "Съёмка", types: ["Съёмка", "Свет", "Техника"] },
+    { name: "Работа", types: ["Софт", "Клиенты", "Продвижение", "Обучение", "Референсы", "Другое"] },
+  ],
+
   categoryHints: [
-    { category: "Sound-design", words: ["sfx", "звук", "аудио", "audio", "db", "дб", "громкост", "музык", "sound", "миксинг", "эквалайзер"] },
-    { category: "Цветокор", words: ["lut", "лут", "цветокор", "color", "грейдинг", "экспозиц", "баланс белого", "контраст"] },
-    { category: "Анимация", words: ["анимац", "keyframe", "кейфрейм", "motion", "моушн", "easing", "траектор"] },
-    { category: "Монтаж", words: ["монтаж", "склейк", "нарезк", "ритм", "timeline", "таймлайн", "джамп кат", "jump cut"] },
-    { category: "Съёмка", words: ["съёмк", "съемк", "камер", "объектив", "свет", "композиц", "кадр", "штатив"] },
-    { category: "Плагин", words: ["плагин", "plugin", "пресет", "preset", "расширени", "скрипт"] },
-    { category: "Софт", words: ["premiere", "after effects", "davinci", "резолв", "фотошоп", "photoshop", "blender", "софт"] },
-    { category: "Продвижение", words: ["хук", "hook", "алгоритм", "охват", "просмотр", "ретеншн", "retention", "тренд", "виральн"] },
-    { category: "Книга", words: ["книг", "глава", "автор", "прочитал"] },
-    { category: "Курс", words: ["курс", "урок", "модуль", "лекци"] },
+    { category: "Звук", words: ["sfx", "звук", "аудио", "audio", " db", "дб", "громкост", "sound", "миксинг", "эквалайзер", "шумоподав", "denoise", "нормализ", "компрессор", "реверб"] },
+    { category: "Музыка", words: ["музык", "трек", "epidemic", "artlist", "audio library", "лицензионн", "бит ", "саундтрек"] },
+    { category: "Цветокор", words: ["цветокор", "color", "грейдинг", "экспозиц", "баланс белого", "контраст", "насыщенност", "кривые", "curves", "hsl", "тени и свет"] },
+    { category: "LUTs", words: ["lut", "лут", "куб файл", ".cube"] },
+    { category: "Графика/моушн", words: ["моушн", "motion", "анимац", "keyframe", "кейфрейм", "easing", "траектор", "инфографик", "плашк", "нижняя треть"] },
+    { category: "VFX", words: ["vfx", "композит", "трекинг", "tracking", "маск", "rotoscop", "ротоскоп", "хромакей", "green screen", "партикл"] },
+    { category: "Титры/субтитры", words: ["субтитр", "титр", "caption", "текст на экран", "автосубтитр", "whisper"] },
+    { category: "Пресеты", words: ["пресет", "preset", "заготовк"] },
+    { category: "Плагины", words: ["плагин", "plugin", "расширени", "скрипт", "extension"] },
+    { category: "Шрифты", words: ["шрифт", "font", "типографик", "гарнитур"] },
+    { category: "Футаж", words: ["футаж", "footage", "b-roll", "броллы", "стоков", "pexels", "storyblocks"] },
+    { category: "Шаблоны", words: ["шаблон", "template", "mogrt", "проект aep"] },
+    { category: "Монтаж", words: ["монтаж", "склейк", "нарезк", "ритм", "timeline", "таймлайн", "джамп кат", "jump cut", "переход", "transition", "темп"] },
+    { category: "Съёмка", words: ["съёмк", "съемк", "камер", "объектив", "композиц", "кадр", "штатив", "стабилизац", "iso", "выдержк", "диафрагм", "фокус"] },
+    { category: "Свет", words: ["свет", "освещен", "софтбокс", "кольцев", "трёхточеч", "lighting", "экспонир"] },
+    { category: "Техника", words: ["микрофон", "петличк", "sd карт", "накопител", "ssd", "штатив", "риг", "оборудован"] },
+    { category: "Софт", words: ["premiere", "after effects", "davinci", "резолв", "фотошоп", "photoshop", "blender", "capcut", "final cut", "софт"] },
+    { category: "Клиенты", words: ["клиент", "бриф", "договор", "предоплат", "смет", "прайс", "правк", "техзадан", "тз "] },
+    { category: "Продвижение", words: ["хук", "hook", "алгоритм", "охват", "просмотр", "ретеншн", "retention", "тренд", "виральн", "удержан", "подписчик"] },
+    { category: "Обучение", words: ["курс", "урок", "модуль", "лекци", "книг", "глава", "конспект"] },
+    { category: "Референсы", words: ["референс", "reference", "вдохновени", "пример работ", "разбор ролик"] },
   ],
 
   // Апгрейды самого приложения
@@ -4879,6 +4907,7 @@ function Resources() {
   const { resources, addResource, updateResource, removeResource, customCategories, addCategory, removeCategory } = useStore();
   const [showForm, setShowForm] = useState(false);
   const [filterType, setFilterType] = useState("all");
+  const [filterGroup, setFilterGroup] = useState("all");
   const [query, setQuery] = useState("");
   const [expanded, setExpanded] = useState(null);
   const [newCat, setNewCat] = useState("");
@@ -4886,13 +4915,17 @@ function Resources() {
 
   const customTypes = customCategories.resourceTypes || [];
   const allTypes = [...CONFIG.resourceTypes, ...customTypes];
+  const groupTypes = filterGroup === "custom"
+    ? customTypes
+    : (CONFIG.resourceGroups.find((g) => g.name === filterGroup)?.types || []);
 
   const [form, setForm] = useState({ name: "", type: CONFIG.resourceTypes[0], link: "", note: "" });
   const [suggested, setSuggested] = useState(null);
 
   // Поиск по названию и тексту + фильтр по категории
   const filtered = resources.filter((r) => {
-    const okType = filterType === "all" || r.type === filterType;
+    const inGroup = filterGroup === "all" ? true : groupTypes.includes(r.type);
+    const okType = filterType === "all" ? inGroup : r.type === filterType;
     if (!okType) return false;
     if (!query.trim()) return true;
     const q = query.toLowerCase();
@@ -5025,36 +5058,76 @@ function Resources() {
         </Card>
       )}
 
-      {/* Фильтр категорий */}
-      <div className="flex gap-2 px-1 overflow-x-auto tabs-scroll">
-        <button
-          onClick={() => setFilterType("all")}
-          className="text-[13px] px-3.5 py-1.5 rounded-full whitespace-nowrap"
-          style={{ background: filterType === "all" ? "#9146FF" : "rgba(255,255,255,0.06)", color: filterType === "all" ? "#fff" : "#8A8296" }}
-        >
-          Все ({resources.length})
-        </button>
-        {allTypes.map((t) => {
-          const cnt = resources.filter((r) => r.type === t).length;
-          if (cnt === 0 && !customTypes.includes(t)) return null;
-          return (
+      {/* Фильтр: сначала группы, потом категории внутри */}
+      <div className="flex flex-col gap-2 px-1">
+        <div className="flex gap-2 overflow-x-auto tabs-scroll">
+          <button
+            onClick={() => { setFilterGroup("all"); setFilterType("all"); }}
+            className="text-[13px] px-3.5 py-1.5 rounded-full whitespace-nowrap"
+            style={{ background: filterGroup === "all" ? "#9146FF" : "rgba(255,255,255,0.06)", color: filterGroup === "all" ? "#fff" : "#8A8296", fontWeight: filterGroup === "all" ? 600 : 500 }}
+          >
+            Всё ({resources.length})
+          </button>
+          {CONFIG.resourceGroups.map((g) => {
+            const cnt = resources.filter((r) => g.types.includes(r.type)).length;
+            return (
+              <button
+                key={g.name}
+                onClick={() => { setFilterGroup(g.name); setFilterType("all"); }}
+                className="text-[13px] px-3.5 py-1.5 rounded-full whitespace-nowrap"
+                style={{ background: filterGroup === g.name ? "#9146FF" : "rgba(255,255,255,0.06)", color: filterGroup === g.name ? "#fff" : "#8A8296", fontWeight: filterGroup === g.name ? 600 : 500 }}
+              >
+                {g.name} ({cnt})
+              </button>
+            );
+          })}
+          {customTypes.length > 0 && (
             <button
-              key={t}
-              onClick={() => setFilterType(t)}
+              onClick={() => { setFilterGroup("custom"); setFilterType("all"); }}
               className="text-[13px] px-3.5 py-1.5 rounded-full whitespace-nowrap"
-              style={{ background: filterType === t ? "#9146FF" : "rgba(255,255,255,0.06)", color: filterType === t ? "#fff" : "#8A8296" }}
+              style={{ background: filterGroup === "custom" ? "#9146FF" : "rgba(255,255,255,0.06)", color: filterGroup === "custom" ? "#fff" : "#8A8296" }}
             >
-              {t} ({cnt})
+              Мои ({resources.filter((r) => customTypes.includes(r.type)).length})
             </button>
-          );
-        })}
-        <button
-          onClick={() => setShowCatManager((s) => !s)}
-          className="text-[13px] px-3.5 py-1.5 rounded-full whitespace-nowrap"
-          style={{ background: "transparent", color: "#9146FF", border: "1px dashed #9146FF55" }}
-        >
-          ⚙
-        </button>
+          )}
+          <button
+            onClick={() => setShowCatManager((s) => !s)}
+            className="text-[13px] px-3 py-1.5 rounded-full whitespace-nowrap"
+            style={{ background: "transparent", color: "#9146FF", border: "1px dashed #9146FF55" }}
+          >
+            ⚙
+          </button>
+        </div>
+
+        {/* Категории внутри выбранной группы */}
+        {filterGroup !== "all" && (
+          <div className="flex gap-1.5 overflow-x-auto tabs-scroll">
+            <button
+              onClick={() => setFilterType("all")}
+              className="text-[12px] px-3 py-1 rounded-full whitespace-nowrap"
+              style={{ background: filterType === "all" ? "rgba(145,70,255,0.25)" : "transparent", color: filterType === "all" ? "#B07FE8" : "#6B6478", border: "1px solid rgba(255,255,255,0.06)" }}
+            >
+              все
+            </button>
+            {groupTypes.map((t) => {
+              const cnt = resources.filter((r) => r.type === t).length;
+              return (
+                <button
+                  key={t}
+                  onClick={() => setFilterType(t)}
+                  className="text-[12px] px-3 py-1 rounded-full whitespace-nowrap"
+                  style={{
+                    background: filterType === t ? "rgba(145,70,255,0.25)" : "transparent",
+                    color: filterType === t ? "#B07FE8" : cnt ? "#8A8296" : "#4A4358",
+                    border: "1px solid rgba(255,255,255,0.06)",
+                  }}
+                >
+                  {t}{cnt ? ` (${cnt})` : ""}
+                </button>
+              );
+            })}
+          </div>
+        )}
       </div>
 
       {/* Менеджер категорий */}
