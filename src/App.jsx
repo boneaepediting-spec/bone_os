@@ -22,10 +22,10 @@ const CONFIG = {
   // Куда обычно уходит один и тот же вертикальный ролик — кнопка «Шорт везде»
   shortPlatforms: ["TikTok", "YouTube", "Instagram"],
   pillars: [
-    { id: "bip", name: "Building in Public", target: 40, color: "#9146FF", desc: "Ethena Visuals, клиенты, ошибки, доходы, съёмки" },
-    { id: "edit", name: "Content & Editing", target: 30, color: "#5FA86E", desc: "Монтаж, съёмка, советы новичкам" },
-    { id: "self", name: "Self Development", target: 20, color: "#6E9CD9", desc: "Дисциплина, обучение, развитие" },
-    { id: "life", name: "Lifestyle", target: 10, color: "#B07FD9", desc: "Путешествия, закулисье, жизнь креатора" },
+    { id: "bip", name: "Путь и бизнес", target: 40, color: "#9146FF", desc: "Как строю Ethena Visuals: клиенты, доходы, ошибки, закулисье работы" },
+    { id: "edit", name: "Монтаж и польза", target: 30, color: "#3D9A5C", desc: "Приёмы монтажа, разборы, советы новичкам — то, чему учишь" },
+    { id: "self", name: "Развитие", target: 20, color: "#6E9CD9", desc: "Дисциплина, обучение, мышление, как расту как специалист" },
+    { id: "life", name: "Личное", target: 10, color: "#B07FD9", desc: "Жизнь, путешествия, что происходит вне работы" },
   ],
   // Недельные цели. source: откуда брать факт автоматически
   //   content_published — опубликованные видео за неделю (из вкладки Контент)
@@ -504,6 +504,8 @@ function StoreProvider({ children }) {
   // Свои категории, которые пользователь добавляет к базовым.
   // Ключи: resourceTypes, niches, tgTags — по каждому свой список строк.
   const [customCategories, setCustomCategories] = useState({});
+  // Переопределения категорий контента: { bip: { name, target, desc } }
+  const [pillarOverrides, setPillarOverrides] = useState({});
   // Цели на неделю: { videos: 3, tg_posts: 3, ... } — редактируются
   const [weeklyTargets, setWeeklyTargets] = useState(
     Object.fromEntries(CONFIG.weeklyGoals.map((g) => [g.id, g.target]))
@@ -539,6 +541,7 @@ function StoreProvider({ children }) {
     contentGoals: [contentGoals, setContentGoals],
     goals: [goals, setGoals],
     customCategories: [customCategories, setCustomCategories],
+    pillarOverrides: [pillarOverrides, setPillarOverrides],
     weeklyTargets: [weeklyTargets, setWeeklyTargets],
     weeklyManual: [weeklyManual, setWeeklyManual],
     customWeeklyGoals: [customWeeklyGoals, setCustomWeeklyGoals],
@@ -580,6 +583,7 @@ function StoreProvider({ children }) {
     upgrades: seedUpgrades,
     goals: seedGoals,
     customCategories: {},
+    pillarOverrides: {},
   };
 
   // Загрузка при старте
@@ -634,7 +638,7 @@ function StoreProvider({ children }) {
     return () => clearTimeout(saveTimer.current);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [content, audience, tgPosts, projects, ideas, reflections, trends,
-      insights, retention, outreach, inspiration, resources, upgrades, audienceGoals, contentGoals, goals, customCategories, weeklyTargets, weeklyManual, customWeeklyGoals, isLoaded]);
+      insights, retention, outreach, inspiration, resources, upgrades, audienceGoals, contentGoals, goals, customCategories, pillarOverrides, weeklyTargets, weeklyManual, customWeeklyGoals, isLoaded]);
 
   const reconnectStorage = async () => {
     const ok = await retryCloud();
@@ -885,6 +889,9 @@ function StoreProvider({ children }) {
     }));
 
   // Добавить свою категорию в список kind (resourceTypes/niches/...)
+  const setPillarOverride = (id, patch) =>
+    setPillarOverrides((prev) => ({ ...prev, [id]: { ...(prev[id] || {}), ...patch } }));
+
   const addCategory = (kind, name) => {
     const trimmed = (name || "").trim();
     if (!trimmed) return;
@@ -962,6 +969,7 @@ function StoreProvider({ children }) {
     contentGoals, setContentGoal,
     goals, addGoal, updateGoal, removeGoal,
     customCategories, addCategory, removeCategory,
+    pillarOverrides, setPillarOverride,
     weeklyTargets, setWeeklyTarget,
     weeklyManual, setWeeklyManualValue,
     customWeeklyGoals, addWeeklyGoal, removeWeeklyGoal, updateWeeklyGoal,
@@ -1378,7 +1386,7 @@ function Badge({ children, color = "#9B93AB", bg = "#2E1B47" }) {
    DASHBOARD
    ============================================================ */
 function Dashboard({ onGoTab }) {
-  const { content, projects, audience, audienceGoals, goals, outreach } = useStore();
+  const { content, projects, audience, audienceGoals, goals, outreach, pillarOverrides } = useStore();
   const latestAudience = [...audience].sort((a, b) => new Date(a.date) - new Date(b.date)).slice(-1)[0] || { tt: 0, tg: 0, yt: 0, ig: 0 };
   const published = content.filter((c) => c.status === "Опубликовано").length;
   const daysLeft = daysUntil(CONFIG.brand.deadline);
@@ -1386,10 +1394,11 @@ function Dashboard({ onGoTab }) {
   const pillarCounts = useMemo(() => {
     const total = content.length || 1;
     return CONFIG.pillars.map((p) => {
+      const ov = pillarOverrides[p.id] || {};
       const count = content.filter((c) => c.pillarId === p.id).length;
-      return { ...p, actual: Math.round((count / total) * 100), count };
+      return { ...p, ...ov, actual: Math.round((count / total) * 100), count };
     });
-  }, [content]);
+  }, [content, pillarOverrides]);
 
   const todayFocus = content
     .filter((c) => c.status !== "Опубликовано")
@@ -2141,7 +2150,9 @@ function ScriptModal({ title, initial, onClose }) {
 }
 
 function ContentCard({ c, updateContent, removeContent, toggleContentPlatform }) {
-  const p = pillarById(c.pillarId);
+  const { pillarOverrides } = useStore();
+  const base = pillarById(c.pillarId);
+  const p = base ? { ...base, ...(pillarOverrides[base.id] || {}) } : null;
   const isIdea = c.status === "Идея";
   // Совместимость: старые записи хранили одну площадку в c.platform
   const platforms = Array.isArray(c.platforms) ? c.platforms : c.platform ? [c.platform] : [];
@@ -2214,7 +2225,17 @@ function ContentCard({ c, updateContent, removeContent, toggleContentPlatform })
         {CONFIG.statuses.map((s) => (
           <button
             key={s}
-            onClick={() => updateContent(c.id, { status: s })}
+            onClick={() => {
+              const patch = { status: s };
+              // Публикуем — фиксируем дату, по ней считаются недельные цели.
+              // Если даты плана не было, ставим её тоже, чтобы видео не «висело» без даты.
+              if (s === "Опубликовано") {
+                const today = new Date().toISOString().slice(0, 10);
+                if (!c.publishedDate) patch.publishedDate = today;
+                if (!c.date) patch.date = today;
+              }
+              updateContent(c.id, patch);
+            }}
             className="text-xs px-2 py-1 rounded-md whitespace-nowrap"
             style={{
               background: c.status === s ? "#9146FF" : "#0F0518",
@@ -2229,9 +2250,24 @@ function ContentCard({ c, updateContent, removeContent, toggleContentPlatform })
       <div className="flex flex-col gap-1.5">
         <ScriptEditor item={c} updateContent={updateContent} />
         {c.status === "Опубликовано" && (
-          <div className="flex gap-1.5 flex-wrap">
-            <PerformanceInput item={c} updateContent={updateContent} />
-          </div>
+          <>
+            <div className="flex items-center gap-2">
+              <span className="text-[11px] flex-shrink-0" style={{ color: "#635a75" }}>вышло</span>
+              <input
+                type="date"
+                value={c.publishedDate || c.date || ""}
+                onChange={(e) => updateContent(c.id, { publishedDate: e.target.value })}
+                className="text-[12px] rounded-lg px-2 py-1.5 outline-none num"
+                style={{ background: "#0F0518", border: "1px solid rgba(255,255,255,0.08)", color: "#9B93AB" }}
+              />
+              {!c.publishedDate && !c.date && (
+                <span className="text-[10px]" style={{ color: "#D9A03B" }}>укажи дату — иначе не засчитается</span>
+              )}
+            </div>
+            <div className="flex gap-1.5 flex-wrap">
+              <PerformanceInput item={c} updateContent={updateContent} />
+            </div>
+          </>
         )}
       </div>
     </Card>
@@ -2429,7 +2465,8 @@ function CalendarView({ content, updateContent, removeContent }) {
 }
 
 function ContentPlanner() {
-  const { content, addContent, updateContent, removeContent, toggleContentPlatform } = useStore();
+  const { content, addContent, updateContent, removeContent, toggleContentPlatform, pillarOverrides } = useStore();
+  const pillars = CONFIG.pillars.map((p) => ({ ...p, ...(pillarOverrides[p.id] || {}) }));
   const [showForm, setShowForm] = useState(false);
   const [showIdea, setShowIdea] = useState(false);
   const [filterStatus, setFilterStatus] = useState("all");
@@ -2520,7 +2557,7 @@ function ContentPlanner() {
             className="px-3 py-2.5 rounded-xl text-sm outline-none"
             style={{ background: "#0F0518", border: "1px solid #2E1B47", color: "#F0EEF5" }}
           >
-            {CONFIG.pillars.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+            {pillars.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
           </select>
           <button onClick={submitIdea} className="text-sm px-3 py-2.5 rounded-xl font-medium" style={{ background: "#5FA86E", color: "#0F0518" }}>
             Записать идею
@@ -2587,7 +2624,7 @@ function ContentPlanner() {
               className="px-3 py-2.5 rounded-xl text-sm outline-none"
               style={{ background: "#0F0518", border: "1px solid #2E1B47", color: "#F0EEF5" }}
             >
-              {CONFIG.pillars.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+              {pillars.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
             </select>
             <select
               value={form.status}
@@ -2742,7 +2779,8 @@ function WeeklySystem() {
   const getActual = (goal) => {
     switch (goal.source) {
       case "content_published":
-        return content.filter((c) => c.status === "Опубликовано" && inWeek(c.date)).length;
+        // Считаем по дате публикации; для старых записей — по дате плана
+        return content.filter((c) => c.status === "Опубликовано" && inWeek(c.publishedDate || c.date)).length;
       case "tg_posts":
         return tgPosts.filter((p) => inWeek(p.date)).length;
       case "outreach_sent":
@@ -5493,6 +5531,75 @@ function Upgrades() {
   );
 }
 
+/* Редактор категорий контента: название, описание, целевая доля */
+function PillarEditor() {
+  const { pillarOverrides, setPillarOverride } = useStore();
+  const [open, setOpen] = useState(false);
+  const pillars = CONFIG.pillars.map((p) => ({ ...p, ...(pillarOverrides[p.id] || {}) }));
+  const totalTarget = pillars.reduce((s, p) => s + (Number(p.target) || 0), 0);
+
+  return (
+    <Card className="p-4 mx-1">
+      <button onClick={() => setOpen((s) => !s)} className="flex items-center justify-between w-full">
+        <span className="text-sm font-medium" style={{ color: "#F5F3F7" }}>Категории контента</span>
+        <span className="text-[11px]" style={{ color: "#635a75", transform: open ? "rotate(180deg)" : "none", transition: "transform 0.2s" }}>▾</span>
+      </button>
+
+      {!open && (
+        <p className="text-[12px] mt-1.5" style={{ color: "#8A8296" }}>
+          {pillars.map((p) => p.name).join(" · ")}
+        </p>
+      )}
+
+      {open && (
+        <div className="flex flex-col gap-4 mt-4" style={{ animation: "slideUp 0.2s ease" }}>
+          <p className="text-[12px]" style={{ color: "#635a75", lineHeight: 1.5 }}>
+            Это направления твоего контента. Доля — сколько процентов роликов должно быть в каждом,
+            чтобы канал не перекосило в одну тему.
+          </p>
+
+          {pillars.map((p) => (
+            <div key={p.id} className="flex flex-col gap-2 pb-4 border-b last:border-0 last:pb-0" style={{ borderColor: "#2E1B47" }}>
+              <div className="flex items-center gap-2.5">
+                <span className="rounded-full flex-shrink-0" style={{ width: "10px", height: "10px", background: p.color }} />
+                <EditableTitle
+                  value={p.name}
+                  onSave={(v) => setPillarOverride(p.id, { name: v })}
+                  className="text-[15px] font-medium flex-1"
+                  style={{ color: "#F5F3F7" }}
+                />
+                <div className="flex items-center gap-1 flex-shrink-0">
+                  <NumInput
+                    value={p.target ?? ""}
+                    onCommit={(v) => setPillarOverride(p.id, { target: Number(v) || 0 })}
+                    className="num text-[14px] text-right rounded-lg outline-none"
+                    style={{ background: "#0F0518", border: "1px solid rgba(255,255,255,0.08)", color: "#F5F3F7", width: "50px", padding: "4px 6px" }}
+                  />
+                  <span className="text-[13px]" style={{ color: "#635a75" }}>%</span>
+                </div>
+              </div>
+              <EditableTitle
+                value={p.desc || ""}
+                onSave={(v) => setPillarOverride(p.id, { desc: v })}
+                placeholder="+ описание: что сюда относится"
+                className="text-[12px]"
+                style={{ color: "#8A8296" }}
+              />
+            </div>
+          ))}
+
+          <div className="flex items-center justify-between">
+            <span className="text-[12px]" style={{ color: "#635a75" }}>Сумма долей</span>
+            <span className="num text-[14px]" style={{ color: totalTarget === 100 ? "#3D9A5C" : "#D9A03B" }}>
+              {totalTarget}%{totalTarget !== 100 ? " — должно быть 100" : ""}
+            </span>
+          </div>
+        </div>
+      )}
+    </Card>
+  );
+}
+
 function BrandBank() {
   return (
     <div className="flex flex-col gap-5 pb-24">
@@ -5508,6 +5615,9 @@ function BrandBank() {
           {CONFIG.website}
         </a>
       </Card>
+
+      {/* Категории контента — можно переименовать и задать доли */}
+      <PillarEditor />
 
       {/* Правила логотипа */}
       <Card className="p-4 mx-1">
