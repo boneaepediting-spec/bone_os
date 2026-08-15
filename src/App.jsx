@@ -104,6 +104,23 @@ const CONFIG = {
 
   // Автоподсказка категории по ключевым словам в тексте конспекта.
   // Проверяется сверху вниз, первое совпадение выигрывает.
+  // Блоки сценария по умолчанию. Пользователь может менять их под себя.
+  defaultScriptBlocks: [
+    { id: "hook", label: "Хук", hint: "Первые 3 секунды — зачем смотреть дальше" },
+    { id: "conflict", label: "Конфликт", hint: "Какая проблема или боль" },
+    { id: "solution", label: "Решение", hint: "Как решается, по шагам" },
+    { id: "cta", label: "Финал / CTA", hint: "Вывод или призыв" },
+  ],
+  // Готовые наборы блоков — переключаются одной кнопкой
+  scriptPresets: [
+    { name: "Шортс", blocks: ["Хук", "Конфликт", "Решение", "Финал / CTA"] },
+    { name: "Обучающий", blocks: ["Хук", "Проблема", "Шаг 1", "Шаг 2", "Шаг 3", "Итог"] },
+    { name: "Кейс", blocks: ["Хук", "Задача", "Что сделал", "Результат", "CTA"] },
+    { name: "Простой", blocks: ["Хук", "Основное", "Финал"] },
+  ],
+  // Планы кадров для раскадровки
+  shotTypes: ["Крупный", "Средний", "Общий", "Деталь", "Экран", "B-roll"],
+
   categoryHints: [
     { category: "Sound-design", words: ["sfx", "звук", "аудио", "audio", "db", "дб", "громкост", "музык", "sound", "миксинг", "эквалайзер"] },
     { category: "Цветокор", words: ["lut", "лут", "цветокор", "color", "грейдинг", "экспозиц", "баланс белого", "контраст"] },
@@ -1797,16 +1814,21 @@ function NumInput({ value, onCommit, placeholder = "", style = {}, className = "
    Текст живёт в локальном состоянии, в общее хранилище пишется
    с задержкой — иначе перерисовка карточки на каждой букве
    съедала бы нажатия и сбивала курсор. */
+/* Сценарий: настраиваемые блоки + раскадровка.
+   Всё живёт в item.script = { blocks: [{id,label,text}], shots: [...] } */
 function ScriptEditor({ item, updateContent }) {
   const [open, setOpen] = useState(false);
-  const script = item.script || { hook: "", body: "", cta: "" };
+  const script = normalizeScript(item.script);
 
-  const fullText = `${script.hook || ""} ${script.body || ""} ${script.cta || ""}`.trim();
-  const words = fullText ? fullText.split(/\s+/).length : 0;
+  const words = script.blocks.reduce((sum, b) => {
+    const t = (b.text || "").trim();
+    return sum + (t ? t.split(/\s+/).length : 0);
+  }, 0);
   const seconds = Math.round((words / 150) * 60);
   const timeLabel = seconds >= 60
     ? `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`
     : `${seconds}с`;
+  const shotsCount = script.shots.length;
 
   return (
     <>
@@ -1814,14 +1836,14 @@ function ScriptEditor({ item, updateContent }) {
         onClick={() => setOpen(true)}
         className="text-xs px-2.5 py-1.5 rounded-lg self-start"
         style={{
-          color: words ? "#9146FF" : "#635a75",
-          border: `1px dashed ${words ? "#9146FF55" : "#2E1B47"}`,
-          background: words ? "#9146FF10" : "transparent",
+          color: words || shotsCount ? "#9146FF" : "#635a75",
+          border: `1px dashed ${words || shotsCount ? "#9146FF55" : "#2E1B47"}`,
+          background: words || shotsCount ? "#9146FF10" : "transparent",
         }}
       >
-        {words
-          ? <>✍ сценарий · <span className="num">{words}</span> слов · <span className="num">{timeLabel}</span></>
-          : "✍ написать сценарий"}
+        {words || shotsCount
+          ? <>✍ <span className="num">{words}</span> слов · <span className="num">{timeLabel}</span>{shotsCount ? <> · <span className="num">{shotsCount}</span> кадр.</> : null}</>
+          : "✍ сценарий и раскадровка"}
       </button>
 
       {open && (
@@ -1838,175 +1860,283 @@ function ScriptEditor({ item, updateContent }) {
   );
 }
 
-/* Модалка сценария. Ключевой момент: пока она открыта, текст живёт
-   ТОЛЬКО здесь. Никакой синхронизации с хранилищем во время печати —
-   именно она раньше сбивала курсор и затирала набранное.
-   В хранилище пишем один раз, при закрытии. */
-function ScriptModal({ title, initial, onClose }) {
-  const [hook, setHook] = useState(initial.hook || "");
-  const [body, setBody] = useState(initial.body || "");
-  const [cta, setCta] = useState(initial.cta || "");
+/* Приводим сценарий к единому виду. Поддерживаем старый формат
+   { hook, body, cta }, чтобы уже написанное не потерялось. */
+function normalizeScript(raw) {
+  if (!raw) {
+    return {
+      blocks: CONFIG.defaultScriptBlocks.map((b) => ({ id: b.id, label: b.label, hint: b.hint, text: "" })),
+      shots: [],
+    };
+  }
+  if (Array.isArray(raw.blocks)) {
+    return { blocks: raw.blocks, shots: Array.isArray(raw.shots) ? raw.shots : [] };
+  }
+  // Старый формат — переносим в блоки
+  return {
+    blocks: [
+      { id: "hook", label: "Хук", hint: "Первые 3 секунды", text: raw.hook || "" },
+      { id: "body", label: "Основное", hint: "Суть, по шагам", text: raw.body || "" },
+      { id: "cta", label: "Финал / CTA", hint: "Вывод или призыв", text: raw.cta || "" },
+    ],
+    shots: Array.isArray(raw.shots) ? raw.shots : [],
+  };
+}
 
-  const fullText = `${hook} ${body} ${cta}`.trim();
-  const words = fullText ? fullText.split(/\s+/).length : 0;
+function ScriptModal({ title, initial, onClose }) {
+  const [blocks, setBlocks] = useState(initial.blocks);
+  const [shots, setShots] = useState(initial.shots);
+  const [tab, setTab] = useState("script");
+  const [showPresets, setShowPresets] = useState(false);
+
+  const words = blocks.reduce((sum, b) => {
+    const t = (b.text || "").trim();
+    return sum + (t ? t.split(/\s+/).length : 0);
+  }, 0);
   const seconds = Math.round((words / 150) * 60);
   const timeLabel = seconds >= 60
     ? `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`
     : `${seconds}с`;
 
-  // Блокируем скролл страницы под модалкой
   useEffect(() => {
     const prev = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     return () => { document.body.style.overflow = prev; };
   }, []);
 
-  const finish = () => onClose({ hook, body, cta });
+  const finish = () => onClose({ blocks, shots });
 
-  const copyAll = () => {
-    const text = [hook, body, cta].filter(Boolean).join("\n\n");
-    navigator.clipboard?.writeText(text);
+  /* --- Блоки сценария --- */
+  const setBlockText = (id, text) =>
+    setBlocks((prev) => prev.map((b) => (b.id === id ? { ...b, text } : b)));
+  const setBlockLabel = (id, label) =>
+    setBlocks((prev) => prev.map((b) => (b.id === id ? { ...b, label } : b)));
+  const addBlock = () =>
+    setBlocks((prev) => [...prev, { id: `b${Date.now()}`, label: "Новый блок", hint: "", text: "" }]);
+  const removeBlock = (id) =>
+    setBlocks((prev) => prev.filter((b) => b.id !== id));
+  const moveBlock = (id, dir) =>
+    setBlocks((prev) => {
+      const i = prev.findIndex((b) => b.id === id);
+      const j = i + dir;
+      if (i < 0 || j < 0 || j >= prev.length) return prev;
+      const next = [...prev];
+      [next[i], next[j]] = [next[j], next[i]];
+      return next;
+    });
+  const applyPreset = (preset) => {
+    setBlocks(preset.blocks.map((label, i) => {
+      const existing = blocks[i];
+      return { id: `b${Date.now()}_${i}`, label, hint: "", text: existing ? existing.text : "" };
+    }));
+    setShowPresets(false);
   };
 
-  // Портал в body: модалка вне дерева карточки, поэтому перерисовки
-  // карточки её не трогают и клавиатура на iPhone не закрывается.
+  /* --- Раскадровка --- */
+  const addShot = () =>
+    setShots((prev) => [...prev, { id: `s${Date.now()}`, type: CONFIG.shotTypes[0], visual: "", line: "" }]);
+  const updateShot = (id, patch) =>
+    setShots((prev) => prev.map((s) => (s.id === id ? { ...s, ...patch } : s)));
+  const removeShot = (id) =>
+    setShots((prev) => prev.filter((s) => s.id !== id));
+  const moveShot = (id, dir) =>
+    setShots((prev) => {
+      const i = prev.findIndex((s) => s.id === id);
+      const j = i + dir;
+      if (i < 0 || j < 0 || j >= prev.length) return prev;
+      const next = [...prev];
+      [next[i], next[j]] = [next[j], next[i]];
+      return next;
+    });
+
+  const copyAll = () => {
+    const scriptText = blocks
+      .filter((b) => (b.text || "").trim())
+      .map((b) => `${b.label.toUpperCase()}\n${b.text}`)
+      .join("\n\n");
+    const shotsText = shots.length
+      ? "\n\n— РАСКАДРОВКА —\n" + shots.map((s, i) => `${i + 1}. [${s.type}] ${s.visual}${s.line ? `\n   «${s.line}»` : ""}`).join("\n")
+      : "";
+    navigator.clipboard?.writeText(scriptText + shotsText);
+  };
+
   return createPortal(
-    <div
-      className="fixed inset-0 flex flex-col"
-      style={{ background: "#0F0518", zIndex: 60, animation: "fadeIn 0.15s ease" }}
-    >
+    <div className="fixed inset-0 flex flex-col" style={{ background: "#0F0518", zIndex: 60, animation: "fadeIn 0.15s ease" }}>
+      {/* Шапка */}
       <div
         className="flex items-center justify-between px-4 flex-shrink-0"
         style={{
           borderBottom: "1px solid #2E1B47",
           paddingTop: "max(14px, env(safe-area-inset-top))",
-          paddingBottom: "14px",
+          paddingBottom: "12px",
           background: "#150A24",
         }}
       >
-        <button onClick={finish} className="text-sm px-2 py-1 -ml-2" style={{ color: "#9146FF" }}>
-          ‹ Готово
-        </button>
-        <span className="text-sm font-medium truncate px-3" style={{ color: "#F0EEF5", maxWidth: "50%" }}>
-          {title}
-        </span>
-        <span className="num text-[11px] flex-shrink-0" style={{ color: "#635a75" }}>
-          {words} · {timeLabel}
-        </span>
+        <button onClick={finish} className="text-[15px] px-2 py-1 -ml-2" style={{ color: "#9146FF" }}>‹ Готово</button>
+        <span className="text-[15px] font-medium truncate px-3" style={{ color: "#F5F3F7", maxWidth: "50%" }}>{title}</span>
+        <span className="num text-[11px] flex-shrink-0" style={{ color: "#635a75" }}>{words} · {timeLabel}</span>
       </div>
 
-      <div
-        className="flex-1 overflow-y-auto px-4 py-4 flex flex-col gap-4"
-        style={{ WebkitOverflowScrolling: "touch" }}
-      >
-        <ScriptField label="ХУК" hint="Первые 3 секунды — зачем смотреть дальше" value={hook} onChange={setHook} rows={3} />
-        <ScriptField label="ОСНОВНОЕ" hint="Суть, по шагам" value={body} onChange={setBody} rows={12} />
-        <ScriptField label="ФИНАЛ" hint="Вывод или призыв" value={cta} onChange={setCta} rows={3} />
+      {/* Переключатель Сценарий / Раскадровка */}
+      <div className="flex gap-1 p-1 mx-4 mt-3 rounded-2xl flex-shrink-0" style={{ background: "#17102A", border: "1px solid rgba(255,255,255,0.06)" }}>
+        {[
+          { id: "script", label: "Сценарий" },
+          { id: "shots", label: `Раскадровка${shots.length ? ` (${shots.length})` : ""}` },
+        ].map((t) => (
+          <button
+            key={t.id}
+            onClick={() => setTab(t.id)}
+            className="flex-1 text-[14px] py-2 rounded-xl"
+            style={{
+              background: tab === t.id ? "#9146FF" : "transparent",
+              color: tab === t.id ? "#fff" : "#8A8296",
+              fontWeight: tab === t.id ? 600 : 500,
+            }}
+          >
+            {t.label}
+          </button>
+        ))}
+      </div>
 
-        {fullText && (
+      <div className="flex-1 overflow-y-auto px-4 py-4 flex flex-col gap-4" style={{ WebkitOverflowScrolling: "touch" }}>
+        {tab === "script" && (
+          <>
+            {/* Пресеты структуры */}
+            <div>
+              <button
+                onClick={() => setShowPresets((s) => !s)}
+                className="text-[12px] px-3 py-1.5 rounded-full"
+                style={{ background: "rgba(255,255,255,0.06)", color: "#9146FF" }}
+              >
+                {showPresets ? "Скрыть шаблоны" : "⚡ Шаблон структуры"}
+              </button>
+              {showPresets && (
+                <div className="flex gap-1.5 flex-wrap mt-2">
+                  {CONFIG.scriptPresets.map((p) => (
+                    <button
+                      key={p.name}
+                      onClick={() => applyPreset(p)}
+                      className="text-[12px] px-3 py-2 rounded-xl text-left"
+                      style={{ background: "#17102A", border: "1px solid rgba(255,255,255,0.08)", color: "#C9C2D6" }}
+                    >
+                      <span style={{ fontWeight: 600 }}>{p.name}</span>
+                      <span className="block text-[10px] mt-0.5" style={{ color: "#635a75" }}>{p.blocks.join(" → ")}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {blocks.map((b, i) => (
+              <div key={b.id} className="flex flex-col gap-1.5">
+                <div className="flex items-center gap-2">
+                  <EditableTitle
+                    value={b.label}
+                    onSave={(v) => setBlockLabel(b.id, v)}
+                    className="text-[11px] uppercase flex-1"
+                    style={{ color: "#8A7BA0", letterSpacing: "0.1em", fontWeight: 600 }}
+                  />
+                  <button onClick={() => moveBlock(b.id, -1)} disabled={i === 0}
+                    className="text-[12px] px-1.5" style={{ color: i === 0 ? "#3A3145" : "#635a75" }}>↑</button>
+                  <button onClick={() => moveBlock(b.id, 1)} disabled={i === blocks.length - 1}
+                    className="text-[12px] px-1.5" style={{ color: i === blocks.length - 1 ? "#3A3145" : "#635a75" }}>↓</button>
+                  <button onClick={() => removeBlock(b.id)} className="text-[12px] px-1.5" style={{ color: "#8A7BA0" }}>✕</button>
+                </div>
+                <textarea
+                  value={b.text || ""}
+                  onChange={(e) => setBlockText(b.id, e.target.value)}
+                  placeholder={b.hint || "Текст блока"}
+                  rows={b.label.toLowerCase().includes("хук") || b.label.toLowerCase().includes("cta") || b.label.toLowerCase().includes("финал") ? 3 : 6}
+                  className="px-3.5 py-3 rounded-xl text-[15px] outline-none w-full"
+                  style={{ background: "#17102A", border: "1px solid #2E1B47", color: "#F5F3F7", lineHeight: 1.65, resize: "vertical" }}
+                />
+              </div>
+            ))}
+
+            <button
+              onClick={addBlock}
+              className="text-[13px] px-3 py-2.5 rounded-xl self-start"
+              style={{ background: "transparent", color: "#9146FF", border: "1px dashed #9146FF55" }}
+            >
+              + Блок
+            </button>
+          </>
+        )}
+
+        {tab === "shots" && (
+          <>
+            <p className="text-[12px]" style={{ color: "#635a75", lineHeight: 1.5 }}>
+              Что в кадре и какая реплика звучит в этот момент. Порядок = порядок монтажа.
+            </p>
+
+            {shots.map((s, i) => (
+              <Card key={s.id} className="p-3.5">
+                <div className="flex items-center gap-2 mb-2.5">
+                  <span className="num text-[13px] rounded-lg flex items-center justify-center flex-shrink-0"
+                    style={{ width: "24px", height: "24px", background: "#9146FF20", color: "#B07FE8" }}>
+                    {i + 1}
+                  </span>
+                  <select
+                    value={s.type}
+                    onChange={(e) => updateShot(s.id, { type: e.target.value })}
+                    className="text-[12px] rounded-lg px-2 py-1.5 outline-none"
+                    style={{ background: "#0F0518", border: "1px solid rgba(255,255,255,0.08)", color: "#8A8296" }}
+                  >
+                    {CONFIG.shotTypes.map((t) => <option key={t}>{t}</option>)}
+                  </select>
+                  <div className="flex-1" />
+                  <button onClick={() => moveShot(s.id, -1)} disabled={i === 0}
+                    className="text-[12px] px-1" style={{ color: i === 0 ? "#3A3145" : "#635a75" }}>↑</button>
+                  <button onClick={() => moveShot(s.id, 1)} disabled={i === shots.length - 1}
+                    className="text-[12px] px-1" style={{ color: i === shots.length - 1 ? "#3A3145" : "#635a75" }}>↓</button>
+                  <button onClick={() => removeShot(s.id)} className="text-[12px] px-1" style={{ color: "#8A7BA0" }}>✕</button>
+                </div>
+                <input
+                  value={s.visual}
+                  onChange={(e) => updateShot(s.id, { visual: e.target.value })}
+                  placeholder="Что в кадре — например: руки на клавиатуре, таймлайн на экране"
+                  className="w-full px-3 py-2.5 rounded-xl text-[14px] outline-none mb-2"
+                  style={{ background: "#0F0518", border: "1px solid rgba(255,255,255,0.08)", color: "#F5F3F7" }}
+                />
+                <input
+                  value={s.line}
+                  onChange={(e) => updateShot(s.id, { line: e.target.value })}
+                  placeholder="Реплика в этот момент (необязательно)"
+                  className="w-full px-3 py-2.5 rounded-xl text-[13px] outline-none"
+                  style={{ background: "#0F0518", border: "1px solid rgba(255,255,255,0.08)", color: "#C9C2D6", fontStyle: "italic" }}
+                />
+              </Card>
+            ))}
+
+            <button
+              onClick={addShot}
+              className="text-[13px] px-3 py-2.5 rounded-xl self-start"
+              style={{ background: "transparent", color: "#9146FF", border: "1px dashed #9146FF55" }}
+            >
+              + Кадр
+            </button>
+
+            {shots.length === 0 && (
+              <p className="text-[13px] text-center py-4" style={{ color: "#4A4358" }}>
+                Кадров пока нет. Добавь первый — распишешь ролик по картинке.
+              </p>
+            )}
+          </>
+        )}
+
+        {(words > 0 || shots.length > 0) && (
           <button
             onClick={copyAll}
-            className="text-xs px-3 py-2.5 rounded-xl self-start"
-            style={{ background: "#17092A", color: "#9146FF", border: "1px solid #2E1B47" }}
+            className="text-[13px] px-3 py-2.5 rounded-xl self-start"
+            style={{ background: "#17102A", color: "#9146FF", border: "1px solid #2E1B47" }}
           >
-            Скопировать целиком
+            Скопировать всё
           </button>
         )}
         <div style={{ height: "60px" }} />
       </div>
     </div>,
     document.body
-  );
-}
-
-/* Поле сценария. Фиксированное число строк — без автоподгонки высоты:
-   именно она дёргала скролл вверх-вниз на каждом символе. */
-function ScriptField({ label, hint, value, onChange, rows }) {
-  return (
-    <div className="flex flex-col gap-1.5">
-      <span className="text-[10px]" style={{ color: "#635a75", letterSpacing: "0.1em" }}>{label}</span>
-      <textarea
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        placeholder={hint}
-        rows={rows}
-        className="px-3.5 py-3 rounded-xl text-sm outline-none w-full"
-        style={{
-          background: "#17092A",
-          border: "1px solid #2E1B47",
-          color: "#F0EEF5",
-          lineHeight: 1.7,
-          resize: "vertical",
-        }}
-      />
-    </div>
-  );
-}
-
-function ShotlistEditor({ item, updateContent }) {
-  const [open, setOpen] = useState(false);
-  const [newShot, setNewShot] = useState("");
-  const shots = item.shotlist || [];
-
-  const addShot = () => {
-    if (!newShot.trim()) return;
-    updateContent(item.id, { shotlist: [...shots, { text: newShot, done: false }] });
-    setNewShot("");
-  };
-
-  const toggleShot = (idx) => {
-    const updated = shots.map((s, i) => (i === idx ? { ...s, done: !s.done } : s));
-    updateContent(item.id, { shotlist: updated });
-  };
-
-  const removeShot = (idx) => {
-    updateContent(item.id, { shotlist: shots.filter((_, i) => i !== idx) });
-  };
-
-  if (!open) {
-    const doneCount = shots.filter((s) => s.done).length;
-    return (
-      <button
-        onClick={() => setOpen(true)}
-        className="text-xs px-2 py-1 rounded-md mt-2 num"
-        style={{ color: shots.length ? "#9146FF" : "#5A5A5F", border: "1px dashed #3A2459" }}
-      >
-        {shots.length ? `🎬 шотлист ${doneCount}/${shots.length}` : "+ раскадровка"}
-      </button>
-    );
-  }
-
-  return (
-    <div className="mt-2 flex flex-col gap-1.5 p-2 rounded-lg" style={{ background: "#0F0518", border: "1px solid #3A2459" }}>
-      {shots.map((s, idx) => (
-        <div key={idx} className="flex items-center gap-2">
-          <button onClick={() => toggleShot(idx)} className="flex-shrink-0">
-            <span
-              className="w-4 h-4 rounded flex items-center justify-center"
-              style={{ background: s.done ? "#5FA86E" : "transparent", border: `1px solid ${s.done ? "#5FA86E" : "#3A2459"}` }}
-            >
-              {s.done && <span style={{ color: "#0F0518", fontSize: "10px" }}>✓</span>}
-            </span>
-          </button>
-          <span className="text-xs flex-1" style={{ color: s.done ? "#5A5A5F" : "#EDEDEF", textDecoration: s.done ? "line-through" : "none" }}>
-            {s.text}
-          </span>
-          <button onClick={() => removeShot(idx)} className="text-xs" style={{ color: "#5A5A5F" }}>✕</button>
-        </div>
-      ))}
-      <div className="flex gap-1.5 mt-1">
-        <input
-          value={newShot}
-          onChange={(e) => setNewShot(e.target.value)}
-          onKeyDown={(e) => e.key === "Enter" && addShot()}
-          placeholder="Новый план/кадр"
-          className="px-2 py-1 rounded-md text-xs outline-none flex-1"
-          style={{ background: "#1B0E2E", border: "1px solid #3A2459", color: "#EDEDEF" }}
-        />
-        <button onClick={addShot} className="text-xs px-2 py-1 rounded-md" style={{ background: "#9146FF", color: "#0F0518" }}>+</button>
-      </div>
-      <button onClick={() => setOpen(false)} className="text-xs mt-1" style={{ color: "#5A5A5F" }}>Свернуть</button>
-    </div>
   );
 }
 
@@ -2097,11 +2227,12 @@ function ContentCard({ c, updateContent, removeContent, toggleContentPlatform })
         ))}
       </div>
       <div className="flex flex-col gap-1.5">
-        <div className="flex gap-1.5 flex-wrap">
-          <ShotlistEditor item={c} updateContent={updateContent} />
-          {c.status === "Опубликовано" && <PerformanceInput item={c} updateContent={updateContent} />}
-        </div>
         <ScriptEditor item={c} updateContent={updateContent} />
+        {c.status === "Опубликовано" && (
+          <div className="flex gap-1.5 flex-wrap">
+            <PerformanceInput item={c} updateContent={updateContent} />
+          </div>
+        )}
       </div>
     </Card>
   );
