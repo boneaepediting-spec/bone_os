@@ -55,9 +55,11 @@ const CONFIG = {
   ],
   statuses: ["Идея", "Сценарий", "Съёмка", "Монтаж", "Опубликовано"],
   tgTags: [
+    { id: "live", label: "Live", color: "#E0616F" },
     { id: "insight", label: "Инсайт", color: "#9146FF" },
     { id: "case", label: "Кейс", color: "#3D9A5C" },
     { id: "behind", label: "Закулисье", color: "#B07FD9" },
+    { id: "process", label: "Процесс", color: "#6EBFD9" },
     { id: "mistake", label: "Ошибка", color: "#D96E6E" },
     { id: "howto", label: "Разбор", color: "#6E9CD9" },
     { id: "tools", label: "Инструменты", color: "#D9A03B" },
@@ -65,7 +67,11 @@ const CONFIG = {
     { id: "product", label: "Продукт", color: "#7FD9C4" },
     { id: "news", label: "Новость", color: "#8A7BE8" },
     { id: "opinion", label: "Мнение", color: "#D98B5F" },
+    { id: "question", label: "Вопрос", color: "#C4A85F" },
+    { id: "result", label: "Результат", color: "#5FBF8A" },
   ],
+  // Цвета, из которых выбирается оформление для своей рубрики
+  tagColors: ["#9146FF", "#3D9A5C", "#D96E6E", "#6E9CD9", "#D9A03B", "#E88BA0", "#7FD9C4", "#8A7BE8", "#D98B5F", "#B07FD9"],
   tgStatuses: ["Идея", "Готово", "Опубликовано"],
   clientRegions: ["CIS", "US", "Другое"],
   clientCurrencies: ["USD", "PLN", "RUB", "Другое"],
@@ -815,6 +821,9 @@ function StoreProvider({ children }) {
   const addInsight = (item) =>
     setInsights((prev) => [{ id: `in${Date.now()}`, date: new Date().toISOString().slice(0, 10), ...item }, ...prev]);
 
+  const updateInsight = (id, patch) =>
+    setInsights((prev) => prev.map((i) => (i.id === id ? { ...i, ...patch } : i)));
+
   const removeInsight = (id) =>
     setInsights((prev) => prev.filter((i) => i.id !== id));
 
@@ -987,7 +996,7 @@ function StoreProvider({ children }) {
     ideas, addIdea, updateIdea, removeIdea, promoteIdea,
     reflections, addReflection, removeReflection,
     trends, addTrend, updateTrend, removeTrend,
-    insights, addInsight, removeInsight, promoteInsight,
+    insights, addInsight, updateInsight, removeInsight, promoteInsight,
     retention, addRetention, removeRetention,
     outreach, addOutreach, updateOutreach, removeOutreach, convertToProject, addExistingClient,
     inspiration, addInspiration, updateInspiration, removeInspiration,
@@ -3025,7 +3034,7 @@ function WeeklySystem() {
    ============================================================ */
 function AudienceTracker() {
   const { audience, addAudienceEntry, updateAudienceEntry, removeAudienceEntry, audienceGoals, setAudienceGoal,
-          insights, addInsight, removeInsight, promoteInsight } = useStore();
+          insights, addInsight, updateInsight, removeInsight, promoteInsight } = useStore();
   const [showForm, setShowForm] = useState(false);
   const [editGoals, setEditGoals] = useState(false);
   const [showInsight, setShowInsight] = useState(false);
@@ -3266,7 +3275,12 @@ function AudienceTracker() {
           <Card key={i.id} className="p-3">
             <div className="flex justify-between items-start gap-2">
               <div className="flex flex-col gap-1 flex-1 min-w-0">
-                <p className="text-sm" style={{ color: "#F0EEF5" }}>{i.text}</p>
+                <EditableTitle
+                  value={i.text}
+                  onSave={(v) => updateInsight(i.id, { text: v })}
+                  className="text-sm"
+                  style={{ color: "#F0EEF5" }}
+                />
                 <div className="flex items-center gap-2 flex-wrap">
                   <Badge>{i.tag}</Badge>
                   {i.source && <Badge>{i.source}</Badge>}
@@ -3294,14 +3308,25 @@ function AudienceTracker() {
    TELEGRAM HUB
    ============================================================ */
 function TelegramHub() {
-  const { tgPosts, addTgPost, updateTgPost, removeTgPost } = useStore();
+  const { tgPosts, addTgPost, updateTgPost, removeTgPost, customCategories, addCategory, removeCategory } = useStore();
   const [showForm, setShowForm] = useState(false);
   const [filterTag, setFilterTag] = useState("all");
   const [expandedPost, setExpandedPost] = useState(null);
+  const [showTagManager, setShowTagManager] = useState(false);
+  const [newTag, setNewTag] = useState("");
   const today = new Date().toISOString().slice(0, 10);
   const [form, setForm] = useState({ title: "", body: "", tagId: CONFIG.tgTags[0].id, status: "Опубликовано", date: today });
 
-  const tagById = (id) => CONFIG.tgTags.find((t) => t.id === id);
+  // Свои рубрики хранятся строками; id совпадает с названием
+  const customTags = (customCategories.tgTags || []).map((label, i) => ({
+    id: label,
+    label,
+    color: CONFIG.tagColors[i % CONFIG.tagColors.length],
+    custom: true,
+  }));
+  const allTags = [...CONFIG.tgTags, ...customTags];
+
+  const tagById = (id) => allTags.find((t) => t.id === id);
   const filtered = filterTag === "all" ? tgPosts : tgPosts.filter((p) => p.tagId === filterTag);
   const sorted = [...filtered].sort((a, b) => new Date(b.date || 0) - new Date(a.date || 0));
 
@@ -3360,7 +3385,7 @@ function TelegramHub() {
           <div className="flex flex-col gap-1.5">
             <span className="text-[11px] px-1" style={{ color: "#6B6478", letterSpacing: "0.04em" }}>РУБРИКА</span>
             <div className="flex gap-1.5 flex-wrap">
-              {CONFIG.tgTags.map((t) => {
+              {allTags.map((t) => {
                 const on = form.tagId === t.id;
                 return (
                   <button
@@ -3428,8 +3453,10 @@ function TelegramHub() {
         >
           Все ({tgPosts.length})
         </button>
-        {CONFIG.tgTags.map((t) => {
+        {allTags.map((t) => {
           const cnt = tgPosts.filter((p) => p.tagId === t.id).length;
+          // Прячем пустые базовые рубрики, чтобы фильтр не разрастался
+          if (cnt === 0 && !t.custom && filterTag !== t.id) return null;
           return (
             <button
               key={t.id}
@@ -3441,7 +3468,49 @@ function TelegramHub() {
             </button>
           );
         })}
+        <button
+          onClick={() => setShowTagManager((s) => !s)}
+          className="text-[13px] px-3 py-1.5 rounded-full whitespace-nowrap"
+          style={{ background: "transparent", color: "#9146FF", border: "1px dashed #9146FF55" }}
+        >
+          ⚙
+        </button>
       </div>
+
+      {/* Менеджер своих рубрик */}
+      {showTagManager && (
+        <Card className="p-4 mx-1 flex flex-col gap-3">
+          <span className="text-[13px] font-medium" style={{ color: "#F5F3F7" }}>Свои рубрики</span>
+          <div className="flex gap-2">
+            <input
+              placeholder="Например: Апдейт, Опрос, Анонс"
+              value={newTag}
+              onChange={(e) => setNewTag(e.target.value)}
+              onKeyDown={(e) => { if (e.key === "Enter") { addCategory("tgTags", newTag); setNewTag(""); } }}
+              className="flex-1 px-3 py-2.5 rounded-xl text-[14px] outline-none"
+              style={{ background: "#0F0518", border: "1px solid rgba(255,255,255,0.08)", color: "#F5F3F7" }}
+            />
+            <button
+              onClick={() => { addCategory("tgTags", newTag); setNewTag(""); }}
+              className="px-4 rounded-xl text-[14px] font-semibold"
+              style={{ background: "#9146FF", color: "#fff" }}
+            >+</button>
+          </div>
+          {customTags.length > 0 && (
+            <div className="flex gap-1.5 flex-wrap">
+              {customTags.map((t) => (
+                <span key={t.id} className="flex items-center gap-1.5 text-[12px] px-2.5 py-1 rounded-full" style={{ background: `${t.color}22`, color: t.color }}>
+                  {t.label}
+                  <button onClick={() => removeCategory("tgTags", t.label)} style={{ color: "#8A7BA0" }}>✕</button>
+                </span>
+              ))}
+            </div>
+          )}
+          <p className="text-[11px]" style={{ color: "#635a75" }}>
+            Базовые рубрики удалить нельзя. Пустые базовые скрыты в фильтре — появятся, когда будут посты.
+          </p>
+        </Card>
+      )}
 
       {/* Лента постов */}
       <div className="flex flex-col gap-3">
@@ -3459,17 +3528,38 @@ function TelegramHub() {
                     style={{ color: "#F5F3F7" }}
                   />
                   <div className="flex items-center gap-2 flex-wrap">
-                    {tag && (
-                      <span className="text-[12px] px-2.5 py-0.5 rounded-full" style={{ background: `${tag.color}22`, color: tag.color, fontWeight: 600 }}>
-                        {tag.label}
-                      </span>
-                    )}
-                    {post.date && <span className="num text-[12px]" style={{ color: "#6B6478" }}>{post.date}</span>}
-                    {post.status !== "Опубликовано" && (
-                      <span className="text-[11px] px-2 py-0.5 rounded-full" style={{ background: "rgba(217,160,59,0.15)", color: "#D9A03B" }}>
-                        {post.status}
-                      </span>
-                    )}
+                    <select
+                      value={post.tagId || ""}
+                      onChange={(e) => updateTgPost(post.id, { tagId: e.target.value })}
+                      className="text-[12px] rounded-full px-2.5 py-1 outline-none"
+                      style={{
+                        background: tag ? `${tag.color}22` : "rgba(255,255,255,0.06)",
+                        color: tag ? tag.color : "#8A8296",
+                        border: "none",
+                        fontWeight: 600,
+                      }}
+                    >
+                      {allTags.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}
+                    </select>
+                    <input
+                      type="date"
+                      value={post.date || ""}
+                      onChange={(e) => updateTgPost(post.id, { date: e.target.value })}
+                      className="num text-[12px] rounded-lg px-2 py-1 outline-none"
+                      style={{ background: "transparent", border: "1px solid rgba(255,255,255,0.06)", color: "#6B6478" }}
+                    />
+                    <select
+                      value={post.status}
+                      onChange={(e) => updateTgPost(post.id, { status: e.target.value })}
+                      className="text-[11px] rounded-full px-2 py-1 outline-none"
+                      style={{
+                        background: post.status === "Опубликовано" ? "rgba(61,154,92,0.15)" : "rgba(217,160,59,0.15)",
+                        color: post.status === "Опубликовано" ? "#3D9A5C" : "#D9A03B",
+                        border: "none",
+                      }}
+                    >
+                      {CONFIG.tgStatuses.map((st) => <option key={st}>{st}</option>)}
+                    </select>
                   </div>
                 </div>
                 <DeleteButton onDelete={() => removeTgPost(post.id)} itemName="этот пост" />
@@ -4037,22 +4127,48 @@ function OutreachTab() {
                   />
                   <div className="flex items-center gap-2 flex-wrap">
                     <Badge color={st?.color}>{st?.label}</Badge>
-                    <Badge>{o.niche}</Badge>
-                    {o.date && <span className="num text-xs" style={{ color: "#5A5A5F" }}>{o.date}</span>}
-                  </div>
-                  {o.channel && (
-                    <a
-                      href={o.channel}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="text-xs truncate"
-                      style={{ color: "#9146FF" }}
+                    <select
+                      value={o.niche || CONFIG.niches[0]}
+                      onChange={(e) => updateOutreach(o.id, { niche: e.target.value })}
+                      className="text-[11px] rounded-full px-2 py-0.5 outline-none"
+                      style={{ background: "rgba(255,255,255,0.06)", color: "#8A8296", border: "none" }}
                     >
-                      {o.channel.replace(/^https?:\/\//, "")}
-                    </a>
-                  )}
-                  {o.email && <span className="text-xs num" style={{ color: "#8A8A8F" }}>{o.email}</span>}
-                  {o.note && <span className="text-xs" style={{ color: "#8A8A8F" }}>{o.note}</span>}
+                      {CONFIG.niches.map((n) => <option key={n}>{n}</option>)}
+                    </select>
+                    <input
+                      type="date"
+                      value={o.date || ""}
+                      onChange={(e) => updateOutreach(o.id, { date: e.target.value })}
+                      className="num text-[11px] rounded-lg px-1.5 py-0.5 outline-none"
+                      style={{ background: "transparent", border: "1px solid rgba(255,255,255,0.06)", color: "#6B6478" }}
+                    />
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <EditableTitle
+                      value={o.channel || ""}
+                      onSave={(v) => updateOutreach(o.id, { channel: v })}
+                      placeholder="+ ссылка на канал"
+                      className="text-xs flex-1 min-w-0"
+                      style={{ color: "#9146FF" }}
+                    />
+                    {o.channel && (
+                      <a href={o.channel} target="_blank" rel="noreferrer" className="text-[11px] flex-shrink-0" style={{ color: "#635a75" }}>↗</a>
+                    )}
+                  </div>
+                  <EditableTitle
+                    value={o.email || ""}
+                    onSave={(v) => updateOutreach(o.id, { email: v })}
+                    placeholder="+ почта"
+                    className="text-xs num"
+                    style={{ color: "#8A8296" }}
+                  />
+                  <EditableTitle
+                    value={o.note || ""}
+                    onSave={(v) => updateOutreach(o.id, { note: v })}
+                    placeholder="+ заметка"
+                    className="text-xs"
+                    style={{ color: "#8A8296" }}
+                  />
                 </div>
                 <DeleteButton onDelete={() => removeOutreach(o.id)} itemName="этот лид" />
               </div>
