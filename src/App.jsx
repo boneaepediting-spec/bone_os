@@ -3947,7 +3947,12 @@ function ProjectsTab() {
    OUTREACH — холодные лиды (имя / канал / ниша / email / статус)
    ============================================================ */
 function OutreachTab() {
-  const { outreach, addOutreach, updateOutreach, removeOutreach, convertToProject, addExistingClient } = useStore();
+  const { outreach, addOutreach, updateOutreach, removeOutreach, convertToProject, addExistingClient,
+          customCategories, addCategory, removeCategory } = useStore();
+  const [showNicheManager, setShowNicheManager] = useState(false);
+  const [newNiche, setNewNiche] = useState("");
+  const customNiches = customCategories.niches || [];
+  const allNiches = [...CONFIG.niches, ...customNiches];
   const [showForm, setShowForm] = useState(false);
   const [filterStatus, setFilterStatus] = useState("all");
   const [form, setForm] = useState({ name: "", channel: "", niche: CONFIG.niches[0], email: "", note: "", existingClient: false });
@@ -4037,7 +4042,7 @@ function OutreachTab() {
               className="px-3 py-2 rounded-lg text-sm outline-none"
               style={{ background: "#0F0518", border: "1px solid #3A2459", color: "#EDEDEF" }}
             >
-              {CONFIG.niches.map((n) => <option key={n}>{n}</option>)}
+              {allNiches.map((n) => <option key={n}>{n}</option>)}
             </select>
             <input
               placeholder="Email"
@@ -4047,6 +4052,55 @@ function OutreachTab() {
               style={{ background: "#0F0518", border: "1px solid #3A2459", color: "#EDEDEF" }}
             />
           </div>
+
+          {/* Своя ниша */}
+          <button
+            onClick={() => setShowNicheManager((s) => !s)}
+            className="text-[12px] px-3 py-1.5 rounded-full self-start"
+            style={{ background: "rgba(255,255,255,0.06)", color: "#9146FF" }}
+          >
+            {showNicheManager ? "Скрыть ниши" : "+ Своя ниша"}
+          </button>
+          {showNicheManager && (
+            <div className="flex flex-col gap-2 p-3 rounded-xl" style={{ background: "#0F0518", border: "1px solid rgba(255,255,255,0.06)" }}>
+              <div className="flex gap-2">
+                <input
+                  placeholder="Например: Медицина, Недвижимость"
+                  value={newNiche}
+                  onChange={(e) => setNewNiche(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" && newNiche.trim()) {
+                      addCategory("niches", newNiche);
+                      setForm((f) => ({ ...f, niche: newNiche.trim() }));
+                      setNewNiche("");
+                    }
+                  }}
+                  className="flex-1 px-3 py-2 rounded-lg text-[14px] outline-none"
+                  style={{ background: "#17102A", border: "1px solid rgba(255,255,255,0.08)", color: "#F5F3F7" }}
+                />
+                <button
+                  onClick={() => {
+                    if (!newNiche.trim()) return;
+                    addCategory("niches", newNiche);
+                    setForm((f) => ({ ...f, niche: newNiche.trim() }));
+                    setNewNiche("");
+                  }}
+                  className="px-4 rounded-lg text-[14px] font-semibold"
+                  style={{ background: "#9146FF", color: "#fff" }}
+                >+</button>
+              </div>
+              {customNiches.length > 0 && (
+                <div className="flex gap-1.5 flex-wrap">
+                  {customNiches.map((n) => (
+                    <span key={n} className="flex items-center gap-1.5 text-[12px] px-2.5 py-1 rounded-full" style={{ background: "#9146FF20", color: "#B07FE8" }}>
+                      {n}
+                      <button onClick={() => removeCategory("niches", n)} style={{ color: "#8A7BA0" }}>✕</button>
+                    </span>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
           <input
             placeholder="Заметка (что писал / зацепка)"
             value={form.note}
@@ -4133,7 +4187,7 @@ function OutreachTab() {
                       className="text-[11px] rounded-full px-2 py-0.5 outline-none"
                       style={{ background: "rgba(255,255,255,0.06)", color: "#8A8296", border: "none" }}
                     >
-                      {CONFIG.niches.map((n) => <option key={n}>{n}</option>)}
+                      {allNiches.map((n) => <option key={n}>{n}</option>)}
                     </select>
                     <input
                       type="date"
