@@ -730,7 +730,11 @@ function StoreProvider({ children }) {
   };
 
   const addContent = (item) =>
-    setContent((prev) => [{ id: `c${Date.now()}`, ...item }, ...prev]);
+    setContent((prev) => [{
+      id: `c${Date.now()}`,
+      createdAt: new Date().toISOString().slice(0, 10), // когда записал — для недельных целей
+      ...item,
+    }, ...prev]);
 
   const updateContent = (id, patch) =>
     setContent((prev) => prev.map((c) => (c.id === id ? { ...c, ...patch } : c)));
@@ -2806,10 +2810,17 @@ function WeeklySystem() {
   const weekKey = getWeekKey(weekStart);
   const manual = weeklyManual[weekKey] || {};
 
+  // Строго от понедельника до воскресенья включительно.
+  // Раньше верхняя граница захватывала понедельник следующей недели.
   const inWeek = (dateStr) => {
     if (!dateStr) return false;
     const d = new Date(dateStr);
-    return d >= weekStart && d <= addDays(weekStart, 7);
+    d.setHours(12, 0, 0, 0);
+    const start = new Date(weekStart);
+    start.setHours(0, 0, 0, 0);
+    const end = addDays(start, 6);
+    end.setHours(23, 59, 59, 999);
+    return d >= start && d <= end;
   };
 
   // Факт: часть целей считается автоматически из других вкладок
@@ -2823,7 +2834,9 @@ function WeeklySystem() {
       case "outreach_sent":
         return outreach.filter((o) => inWeek(o.date)).length;
       case "ideas_added":
-        return content.filter((c) => c.status === "Идея").length;
+        // Только идеи, записанные на этой неделе. Старые записи без даты
+        // создания не учитываем, иначе они попадут в каждую неделю.
+        return content.filter((c) => c.status === "Идея" && c.createdAt && inWeek(c.createdAt)).length;
       default:
         return Number(manual[goal.id]) || 0;
     }
@@ -3025,6 +3038,151 @@ function WeeklySystem() {
           подтягиваются из вкладок Контент, Telegram и Клиенты.
         </p>
       )}
+
+      <WeeklyStats content={content} tgPosts={tgPosts} outreach={outreach} />
+    </div>
+  );
+}
+
+/* Статистика: успешность недель, итоги месяца и года */
+function WeeklyStats({ content, tgPosts, outreach }) {
+  const [period, setPeriod] = useState("month");
+  const now = new Date();
+
+  const inRange = (dateStr, from) => {
+    if (!dateStr) return false;
+    const d = new Date(dateStr);
+    return d >= from && d <= now;
+  };
+
+  const ranges = {
+    month: new Date(now.getFullYear(), now.getMonth(), 1),
+    year: new Date(now.getFullYear(), 0, 1),
+    all: new Date(2000, 0, 1),
+  };
+  const from = ranges[period];
+
+  const published = content.filter((c) => c.status === "Опубликовано" && inRange(c.publishedDate || c.date, from)).length;
+  const posts = tgPosts.filter((p) => inRange(p.date, from)).length;
+  const leads = outreach.filter((o) => inRange(o.date, from)).length;
+  const ideas = content.filter((c) => c.createdAt && inRange(c.createdAt, from)).length;
+  const views = content
+    .filter((c) => c.status === "Опубликовано" && inRange(c.publishedDate || c.date, from))
+    .reduce((s, c) => s + (Number(c.views) || 0), 0);
+
+  // Сколько осталось до конца года
+  const endOfYear = new Date(now.getFullYear(), 11, 31);
+  const daysLeft = Math.max(0, Math.ceil((endOfYear - now) / 86400000));
+  const weeksLeft = Math.floor(daysLeft / 7);
+  const yearProgress = Math.round(((365 - daysLeft) / 365) * 100);
+
+  // Активные недели: в которых был хоть какой-то результат
+  const activeWeeks = useMemo(() => {
+    const keys = new Set();
+    content.forEach((c) => {
+      const d = c.publishedDate || c.date;
+      if (c.status === "Опубликовано" && d && new Date(d) >= from) keys.add(getWeekKey(new Date(d)));
+    });
+    tgPosts.forEach((p) => { if (p.date && new Date(p.date) >= from) keys.add(getWeekKey(new Date(p.date))); });
+    return keys.size;
+  }, [content, tgPosts, period]);
+
+  // Сколько всего недель прошло в периоде
+  const weeksPassed = Math.max(1, Math.ceil((now - from) / (7 * 86400000)));
+  const successRate = Math.round((activeWeeks / weeksPassed) * 100);
+
+  const periods = [
+    { id: "month", label: "Месяц" },
+    { id: "year", label: "Год" },
+    { id: "all", label: "Всё" },
+  ];
+
+  return (
+    <div className="flex flex-col gap-3 mt-4">
+      <div className="flex items-center justify-between px-1">
+        <span className="text-[15px] font-semibold" style={{ color: "#F5F3F7" }}>Итоги</span>
+        <div className="flex gap-1 p-1 rounded-full" style={{ background: "rgba(255,255,255,0.06)" }}>
+          {periods.map((p) => (
+            <button
+              key={p.id}
+              onClick={() => setPeriod(p.id)}
+              className="text-[12px] px-3 py-1 rounded-full"
+              style={{
+                background: period === p.id ? "#9146FF" : "transparent",
+                color: period === p.id ? "#fff" : "#8A8296",
+                fontWeight: period === p.id ? 600 : 500,
+              }}
+            >
+              {p.label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* Успешность недель */}
+      <Card className="p-5 mx-1">
+        <div className="flex items-end justify-between mb-3">
+          <div className="flex flex-col">
+            <span className="text-[10px] mb-1" style={{ color: "#635a75", letterSpacing: "0.1em" }}>АКТИВНЫХ НЕДЕЛЬ</span>
+            <div className="flex items-baseline gap-1.5">
+              <span className="num" style={{ fontSize: "32px", color: successRate >= 70 ? "#3D9A5C" : "#F5F3F7", lineHeight: 1 }}>
+                {activeWeeks}
+              </span>
+              <span className="num text-[15px]" style={{ color: "#6B6478" }}>/ {weeksPassed}</span>
+            </div>
+          </div>
+          <span className="num text-[15px]" style={{ color: successRate >= 70 ? "#3D9A5C" : "#D9A03B" }}>{successRate}%</span>
+        </div>
+        <div className="w-full rounded-full overflow-hidden" style={{ height: "8px", background: "rgba(255,255,255,0.06)" }}>
+          <div className="h-full rounded-full" style={{ width: `${successRate}%`, background: successRate >= 70 ? "#3D9A5C" : "#9146FF" }} />
+        </div>
+        <p className="text-[11px] mt-2.5" style={{ color: "#635a75" }}>
+          Неделя считается активной, если вышло хотя бы одно видео или пост.
+        </p>
+      </Card>
+
+      {/* Что сделано за период */}
+      <div className="grid grid-cols-2 gap-2 px-1">
+        {[
+          { label: "Видео вышло", value: published, color: "#9146FF" },
+          { label: "Постов в TG", value: posts, color: "#6E9CD9" },
+          { label: "Идей записано", value: ideas, color: "#D9A03B" },
+          { label: "Написал лидам", value: leads, color: "#3D9A5C" },
+        ].map((s) => (
+          <Card key={s.label} className="p-4">
+            <div className="num" style={{ fontSize: "24px", color: s.color, lineHeight: 1 }}>{s.value}</div>
+            <div className="text-[12px] mt-1.5" style={{ color: "#8A8296" }}>{s.label}</div>
+          </Card>
+        ))}
+      </div>
+
+      {views > 0 && (
+        <Card className="p-4 mx-1 flex items-center justify-between">
+          <span className="text-[13px]" style={{ color: "#8A8296" }}>Просмотров за период</span>
+          <span className="num text-[18px]" style={{ color: "#F5F3F7" }}>{views.toLocaleString()}</span>
+        </Card>
+      )}
+
+      {/* Сколько осталось до конца года */}
+      <Card className="p-5 mx-1">
+        <div className="flex items-center justify-between mb-3">
+          <span className="text-[13px]" style={{ color: "#8A8296" }}>До конца {now.getFullYear()} года</span>
+          <span className="num text-[13px]" style={{ color: "#9146FF" }}>{yearProgress}% позади</span>
+        </div>
+        <div className="flex items-end gap-5">
+          <div className="flex flex-col">
+            <span className="num" style={{ fontSize: "28px", color: "#F5F3F7", lineHeight: 1 }}>{weeksLeft}</span>
+            <span className="text-[11px] mt-1" style={{ color: "#635a75" }}>недель</span>
+          </div>
+          <div className="flex flex-col">
+            <span className="num" style={{ fontSize: "28px", color: "#F5F3F7", lineHeight: 1 }}>{daysLeft}</span>
+            <span className="text-[11px] mt-1" style={{ color: "#635a75" }}>дней</span>
+          </div>
+        </div>
+        <div className="w-full rounded-full overflow-hidden mt-3" style={{ height: "6px", background: "rgba(255,255,255,0.06)" }}>
+          <div className="h-full rounded-full" style={{ width: `${yearProgress}%`, background: "#9146FF" }} />
+        </div>
+      </Card>
     </div>
   );
 }
