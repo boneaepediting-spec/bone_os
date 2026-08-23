@@ -1426,6 +1426,96 @@ function Badge({ children, color = "#9B93AB", bg = "#2E1B47" }) {
 /* ============================================================
    DASHBOARD
    ============================================================ */
+/* Аналитика контента: баланс категорий + что заходит.
+   Свёрнута по умолчанию — на главной не должно быть простыни. */
+function ContentAnalytics({ pillarCounts, content }) {
+  const [open, setOpen] = useState(false);
+
+  const withViews = content.filter((c) => c.views > 0);
+  const perfByPillar = pillarCounts
+    .map((p) => {
+      const items = withViews.filter((c) => c.pillarId === p.id);
+      if (items.length === 0) return null;
+      return { ...p, avgViews: Math.round(items.reduce((s, c) => s + c.views, 0) / items.length), count: items.length };
+    })
+    .filter(Boolean)
+    .sort((a, b) => b.avgViews - a.avgViews);
+  const maxAvg = Math.max(...perfByPillar.map((p) => p.avgViews), 1);
+  const best = perfByPillar[0];
+
+  return (
+    <Card className="p-4 mx-1">
+      <button onClick={() => setOpen((s) => !s)} className="flex items-center justify-between w-full">
+        <span className="text-[15px] font-semibold" style={{ color: "#F5F3F7" }}>Аналитика контента</span>
+        <span className="text-[11px]" style={{ color: "#635a75", transform: open ? "rotate(180deg)" : "none", transition: "transform 0.2s" }}>▾</span>
+      </button>
+
+      {/* Свёрнуто — только полоса баланса и главный вывод */}
+      {!open && (
+        <>
+          <div className="flex w-full rounded-full overflow-hidden mt-3" style={{ height: "8px", background: "rgba(255,255,255,0.06)" }}>
+            {pillarCounts.map((p) => (
+              <div key={p.id} style={{ width: `${p.actual}%`, background: p.color }} />
+            ))}
+          </div>
+          {best && (
+            <p className="text-[12px] mt-2.5" style={{ color: "#8A8296" }}>
+              Лучше заходит: <span style={{ color: best.color }}>{best.name}</span> · <span className="num">{best.avgViews.toLocaleString()}</span> в среднем
+            </p>
+          )}
+        </>
+      )}
+
+      {open && (
+        <div className="flex flex-col gap-5 mt-4" style={{ animation: "slideUp 0.2s ease" }}>
+          {/* Баланс */}
+          <div>
+            <div className="text-[12px] mb-2" style={{ color: "#8A8296" }}>Баланс категорий</div>
+            <div className="flex w-full rounded-full overflow-hidden mb-3" style={{ height: "8px", background: "rgba(255,255,255,0.06)" }}>
+              {pillarCounts.map((p) => (
+                <div key={p.id} style={{ width: `${p.actual}%`, background: p.color }} />
+              ))}
+            </div>
+            <div className="flex flex-col gap-2">
+              {pillarCounts.map((p) => (
+                <div key={p.id} className="flex items-center justify-between text-[13px]">
+                  <div className="flex items-center gap-2">
+                    <span className="rounded-full" style={{ width: "7px", height: "7px", background: p.color }} />
+                    <span style={{ color: "#C9C2D6" }}>{p.name}</span>
+                  </div>
+                  <span className="num" style={{ color: "#8A8296" }}>
+                    {p.actual}% <span style={{ color: "#4A4358" }}>из {p.target}%</span>
+                  </span>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* Что заходит */}
+          {perfByPillar.length > 0 && (
+            <div>
+              <div className="text-[12px] mb-2" style={{ color: "#8A8296" }}>Средние просмотры</div>
+              <div className="flex flex-col gap-2.5">
+                {perfByPillar.map((p) => (
+                  <div key={p.id} className="flex flex-col gap-1">
+                    <div className="flex justify-between text-[13px]">
+                      <span style={{ color: "#C9C2D6" }}>{p.name} <span style={{ color: "#4A4358" }}>({p.count})</span></span>
+                      <span className="num" style={{ color: p.color }}>{p.avgViews.toLocaleString()}</span>
+                    </div>
+                    <div className="w-full rounded-full overflow-hidden" style={{ height: "5px", background: "rgba(255,255,255,0.06)" }}>
+                      <div className="h-full rounded-full" style={{ width: `${(p.avgViews / maxAvg) * 100}%`, background: p.color }} />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+    </Card>
+  );
+}
+
 function Dashboard({ onGoTab }) {
   const { content, projects, audience, audienceGoals, goals, outreach, pillarOverrides } = useStore();
   const latestAudience = [...audience].sort((a, b) => new Date(a.date) - new Date(b.date)).slice(-1)[0] || { tt: 0, tg: 0, yt: 0, ig: 0 };
@@ -1579,69 +1669,9 @@ function Dashboard({ onGoTab }) {
         );
       })()}
 
-      {/* Pillar timeline-style distribution */}
-      <Card className="p-4 mx-1">
-        <div className="text-sm font-medium mb-3" style={{ color: "#EDEDEF" }}>Баланс категорий</div>
-        <div className="flex w-full h-3 rounded-full overflow-hidden mb-3" style={{ background: "#3A2459" }}>
-          {pillarCounts.map((p) => (
-            <div
-              key={p.id}
-              style={{ width: `${p.actual}%`, background: p.color }}
-              title={`${p.name}: ${p.actual}%`}
-            />
-          ))}
-        </div>
-        <div className="flex flex-col gap-2">
-          {pillarCounts.map((p) => {
-            const diff = p.actual - p.target;
-            return (
-              <div key={p.id} className="flex items-center justify-between text-xs">
-                <div className="flex items-center gap-2">
-                  <span className="w-2 h-2 rounded-full" style={{ background: p.color }} />
-                  <span style={{ color: "#EDEDEF" }}>{p.name}</span>
-                </div>
-                <span className="num" style={{ color: Math.abs(diff) > 10 ? "#9146FF" : "#8A8A8F" }}>
-                  {p.actual}% <span style={{ color: "#5A5A5F" }}>(цель {p.target}%)</span>
-                </span>
-              </div>
-            );
-          })}
-        </div>
-      </Card>
+      {/* Аналитика контента — свёрнута, чтобы не шуметь на главной */}
+      <ContentAnalytics pillarCounts={pillarCounts} content={content} />
 
-      {/* Performance by pillar */}
-      {(() => {
-        const withViews = content.filter((c) => c.views > 0);
-        if (withViews.length === 0) return null;
-        const perfByPillar = CONFIG.pillars
-          .map((p) => {
-            const items = withViews.filter((c) => c.pillarId === p.id);
-            if (items.length === 0) return null;
-            const avgViews = Math.round(items.reduce((s, c) => s + c.views, 0) / items.length);
-            return { ...p, avgViews, count: items.length };
-          })
-          .filter(Boolean)
-          .sort((a, b) => b.avgViews - a.avgViews);
-        const maxAvg = Math.max(...perfByPillar.map((p) => p.avgViews), 1);
-        return (
-          <Card className="p-4 mx-1">
-            <div className="text-sm font-medium mb-3" style={{ color: "#EDEDEF" }}>Что работает (ср. просмотры)</div>
-            <div className="flex flex-col gap-2.5">
-              {perfByPillar.map((p) => (
-                <div key={p.id} className="flex flex-col gap-1">
-                  <div className="flex justify-between text-xs">
-                    <span style={{ color: "#EDEDEF" }}>{p.name} <span style={{ color: "#5A5A5F" }}>({p.count})</span></span>
-                    <span className="num" style={{ color: p.color }}>{p.avgViews.toLocaleString()}</span>
-                  </div>
-                  <div className="w-full h-1.5 rounded-full overflow-hidden" style={{ background: "#3A2459" }}>
-                    <div className="h-full rounded-full" style={{ width: `${(p.avgViews / maxAvg) * 100}%`, background: p.color }} />
-                  </div>
-                </div>
-              ))}
-            </div>
-          </Card>
-        );
-      })()}
 
       {/* Что нужно сделать — собирается автоматически по всем модулям */}
       {(() => {
@@ -2834,9 +2864,8 @@ function WeeklySystem() {
       case "outreach_sent":
         return outreach.filter((o) => inWeek(o.date)).length;
       case "ideas_added":
-        // Только идеи, записанные на этой неделе. Старые записи без даты
-        // создания не учитываем, иначе они попадут в каждую неделю.
-        return content.filter((c) => c.status === "Идея" && c.createdAt && inWeek(c.createdAt)).length;
+        // По дате записи; для старых записей — по дате плана.
+        return content.filter((c) => c.status === "Идея" && inWeek(c.createdAt || c.date)).length;
       default:
         return Number(manual[goal.id]) || 0;
     }
@@ -3065,7 +3094,13 @@ function WeeklyStats({ content, tgPosts, outreach }) {
   const published = content.filter((c) => c.status === "Опубликовано" && inRange(c.publishedDate || c.date, from)).length;
   const posts = tgPosts.filter((p) => inRange(p.date, from)).length;
   const leads = outreach.filter((o) => inRange(o.date, from)).length;
-  const ideas = content.filter((c) => c.createdAt && inRange(c.createdAt, from)).length;
+  // Идеи: считаем по дате записи, для старых — по дате плана.
+  // Записи вообще без дат попадают только в период «Всё».
+  const ideas = content.filter((c) => {
+    const d = c.createdAt || c.date;
+    if (!d) return period === "all";
+    return inRange(d, from);
+  }).length;
   const views = content
     .filter((c) => c.status === "Опубликовано" && inRange(c.publishedDate || c.date, from))
     .reduce((s, c) => s + (Number(c.views) || 0), 0);
@@ -5238,6 +5273,7 @@ function Resources() {
   const [filterGroup, setFilterGroup] = useState("all");
   const [query, setQuery] = useState("");
   const [expanded, setExpanded] = useState(null);
+  const [collapsedGroups, setCollapsedGroups] = useState([]);
   const [newCat, setNewCat] = useState("");
   const [showCatManager, setShowCatManager] = useState(false);
 
@@ -5490,73 +5526,80 @@ function Resources() {
         </Card>
       )}
 
-      {/* Компактный список, сгруппированный по категориям */}
-      <div className="flex flex-col gap-4 px-1">
-        {grouped.map(([category, items]) => (
-          <div key={category} className="flex flex-col gap-1.5">
-            <div className="flex items-baseline gap-2 px-1">
-              <span className="text-[13px] font-semibold" style={{ color: "#C9C2D6" }}>{category}</span>
-              <span className="num text-[11px]" style={{ color: "#635a75" }}>{items.length}</span>
-            </div>
-            {items.map((r) => {
-              const isOpen = expanded === r.id;
-              return (
-                <Card key={r.id} className="overflow-hidden">
-                  {/* Свёрнутая строка — только название */}
-                  <div className="flex items-center gap-2 p-3">
-                    <button
-                      onClick={() => setExpanded(isOpen ? null : r.id)}
-                      className="flex-1 text-left min-w-0"
-                    >
-                      <span className="text-[14px] block truncate" style={{ color: "#F5F3F7" }}>{r.name}</span>
-                      {!isOpen && r.note && (
-                        <span className="text-[12px] block truncate mt-0.5" style={{ color: "#6B6478" }}>{r.note}</span>
-                      )}
-                    </button>
-                    <span
-                      className="text-[11px] flex-shrink-0"
-                      style={{ color: "#635a75", transform: isOpen ? "rotate(180deg)" : "none", transition: "transform 0.2s" }}
-                    >▾</span>
-                    <DeleteButton onDelete={() => removeResource(r.id)} itemName="этот ресурс" />
-                  </div>
+      {/* Плотный список: одна карточка на категорию, внутри строки */}
+      <div className="flex flex-col gap-2.5 px-1">
+        {grouped.map(([category, items]) => {
+          const collapsed = collapsedGroups.includes(category);
+          return (
+            <Card key={category} className="overflow-hidden">
+              <button
+                onClick={() => setCollapsedGroups((prev) =>
+                  prev.includes(category) ? prev.filter((c) => c !== category) : [...prev, category]
+                )}
+                className="flex items-center gap-2 w-full px-3.5 py-2.5"
+                style={{ background: "rgba(255,255,255,0.02)" }}
+              >
+                <span className="text-[13px] font-semibold flex-1 text-left" style={{ color: "#C9C2D6" }}>{category}</span>
+                <span className="num text-[11px]" style={{ color: "#635a75" }}>{items.length}</span>
+                <span className="text-[10px]" style={{ color: "#635a75", transform: collapsed ? "rotate(-90deg)" : "none", transition: "transform 0.2s" }}>▾</span>
+              </button>
 
-                  {/* Раскрытое — полный текст и редактирование */}
-                  {isOpen && (
-                    <div className="px-3 pb-3 flex flex-col gap-2.5" style={{ animation: "slideUp 0.2s ease" }}>
-                      <EditableTitle
-                        value={r.name}
-                        onSave={(v) => updateResource(r.id, { name: v })}
-                        className="text-[14px] font-semibold"
-                        style={{ color: "#F5F3F7" }}
-                      />
-                      <select
-                        value={r.type}
-                        onChange={(e) => updateResource(r.id, { type: e.target.value })}
-                        className="text-[13px] rounded-xl px-3 py-2 outline-none self-start"
-                        style={{ background: "#0F0518", border: "1px solid rgba(255,255,255,0.08)", color: "#8A8296" }}
+              {!collapsed && items.map((r) => {
+                const isOpen = expanded === r.id;
+                return (
+                  <div key={r.id} style={{ borderTop: "1px solid rgba(255,255,255,0.04)" }}>
+                    <div className="flex items-center gap-1.5 pl-3.5 pr-2 py-2">
+                      <button
+                        onClick={() => setExpanded(isOpen ? null : r.id)}
+                        className="flex-1 text-left min-w-0 flex items-center gap-2"
                       >
-                        {allTypes.map((t) => <option key={t}>{t}</option>)}
-                      </select>
-                      <ResourceNote value={r.note || ""} onSave={(v) => updateResource(r.id, { note: v })} />
-                      <div className="flex items-center gap-2">
-                        <EditableTitle
-                          value={r.link || ""}
-                          onSave={(v) => updateResource(r.id, { link: v })}
-                          placeholder="+ ссылка"
-                          className="text-[12px] flex-1 min-w-0"
-                          style={{ color: "#9146FF" }}
-                        />
-                        {r.link && (
-                          <a href={r.link} target="_blank" rel="noreferrer" className="text-[11px]" style={{ color: "#635a75" }}>↗</a>
-                        )}
-                      </div>
+                        <span className="text-[13px] truncate" style={{ color: isOpen ? "#B07FE8" : "#E8E4EE" }}>{r.name}</span>
+                        {r.link && <span className="text-[10px] flex-shrink-0" style={{ color: "#4A4358" }}>🔗</span>}
+                      </button>
+                      <span
+                        className="text-[10px] flex-shrink-0 px-1"
+                        style={{ color: "#4A4358", transform: isOpen ? "rotate(180deg)" : "none", transition: "transform 0.2s" }}
+                      >▾</span>
+                      <DeleteButton onDelete={() => removeResource(r.id)} itemName="этот ресурс" />
                     </div>
-                  )}
-                </Card>
-              );
-            })}
-          </div>
-        ))}
+
+                    {isOpen && (
+                      <div className="px-3.5 pb-3.5 flex flex-col gap-2.5" style={{ animation: "slideUp 0.2s ease" }}>
+                        <EditableTitle
+                          value={r.name}
+                          onSave={(v) => updateResource(r.id, { name: v })}
+                          className="text-[14px] font-semibold"
+                          style={{ color: "#F5F3F7" }}
+                        />
+                        <ResourceNote value={r.note || ""} onSave={(v) => updateResource(r.id, { note: v })} />
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <select
+                            value={r.type}
+                            onChange={(e) => updateResource(r.id, { type: e.target.value })}
+                            className="text-[12px] rounded-lg px-2.5 py-1.5 outline-none"
+                            style={{ background: "#0F0518", border: "1px solid rgba(255,255,255,0.08)", color: "#8A8296" }}
+                          >
+                            {allTypes.map((t) => <option key={t}>{t}</option>)}
+                          </select>
+                          <EditableTitle
+                            value={r.link || ""}
+                            onSave={(v) => updateResource(r.id, { link: v })}
+                            placeholder="+ ссылка"
+                            className="text-[12px] flex-1 min-w-0"
+                            style={{ color: "#9146FF" }}
+                          />
+                          {r.link && (
+                            <a href={r.link} target="_blank" rel="noreferrer" className="text-[11px]" style={{ color: "#635a75" }}>↗</a>
+                          )}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </Card>
+          );
+        })}
 
         {filtered.length === 0 && (
           <EmptyState
@@ -5628,147 +5671,43 @@ function ColorSwatch({ color }) {
 /* ============================================================
    ГАЙД — как пользоваться приложением
    ============================================================ */
-const GUIDE_SECTIONS = [
-  {
-    id: "flow",
-    icon: "🔄",
-    title: "Как всё связано",
-    body: "Приложение — это конвейер. Идея проходит путь от мысли до опубликованного видео, и на каждом шаге есть кнопка, которая передаёт её дальше.",
-    steps: [
-      "Увидел приём у другого монтажёра → записал во Вдохновение",
-      "Нажал «Хочу применить» → тема улетела в Идеи",
-      "В Идеях придумал хук → нажал «В планер»",
-      "В Планере поставил дату и статус → снимаешь и монтируешь",
-      "Опубликовал → вписал просмотры прямо в карточку",
-      "Если не зашло → записал вывод в Retention (вкладка Цели)",
-    ],
-  },
-  {
-    id: "daily",
-    icon: "◉",
-    title: "Что делать каждый день",
-    body: "Открывай «Сегодня» — там видно, сколько дней до дедлайна, что в работе прямо сейчас и сколько заработано.",
-    steps: [
-      "Утром: глянул «Сегодня» — что горит",
-      "Появилась идея → «💡 Идея» в Контенте, не держи в голове",
-      "Появилась идея → жми «💡 Идея» в Контенте, запиши мысль",
-      "Вечером: отметь галочки в «Неделя»",
-    ],
-  },
-  {
-    id: "content",
-    icon: "▦",
-    title: "Планер — куда вписывать видео",
-    body: "Это главная вкладка для контента. Каждая карточка — одна единица контента: ролик, пост, сторис.",
-    steps: [
-      "«+ Контент» — создаёшь карточку: название, площадка, категория, дата",
-      "Статусы: Идея → Сценарий → Съёмка → Монтаж → Опубликовано",
-      "Кнопка «✍ написать сценарий» в карточке — хук, основная часть, финал. Считает слова и примерный хронометраж",
-      "Когда статус «Опубликовано» — появляются поля для просмотров и лайков, вписывай их туда",
-      "Три вида: Список (всё подряд), Неделя (по дням), Месяц (сетка с точками по категориям)",
-      "Площадки — мультивыбор: один шорт отмечаешь в TikTok, YouTube и Instagram сразу. Кнопка «⚡ Шорт везде» ставит все три в один тап",
-    ],
-  },
-  {
-    id: "clients",
-    icon: "◆",
-    title: "Клиенты и деньги",
-    body: "Две вкладки внутри: Аутрич — кому пишешь, Проекты — с кем уже работаешь.",
-    steps: [
-      "Аутрич: заносишь канал, которому написал, ставишь статус «Отправил»",
-      "Ответили → кнопка «Согласились» переносит его в Проекты",
-      "В Проектах: название видео, сумма, дедлайн, ссылка на футаж",
-      "Оплатили → жми «Отметить оплату», сумма попадёт в Доходы",
-      "Вкладка Доходы показывает, сколько заработал и кто из клиентов принёс больше всех",
-    ],
-  },
-  {
-    id: "notes",
-    icon: "🧠",
-    title: "База знаний",
-    body: "Всё, что учишь и собираешь.",
-    steps: [
-      "Вдохновение — чужие приёмы со ссылкой на таймкод",
-      "Ресурсы — софт, плагины, книги",
-      "Апгрейды — что доработать в самом этом приложении",
-    ],
-  },
-  {
-    id: "data",
-    icon: "🔒",
-    title: "Данные и сохранность",
-    body: "Всё сохраняется автоматически через 1 секунду после изменения.",
-    steps: [
-      "Точка внизу меню: зелёная — всё в облаке, жёлтая или красная — есть проблема",
-      "Красная? Кликни по ней — приложение попробует переподключиться",
-      "Раз в неделю заходи в Brand Bank → «Скачать бэкап» — файл на компьютере это гарантия",
-      "Если данные пропали — Brand Bank → «Загрузить» и выбери файл бэкапа",
-    ],
-  },
+/* Короткая шпаргалка. Без простыней — только то, что реально нужно помнить. */
+const GUIDE_ROWS = [
+  { k: "Идея пришла", v: "Контент → «💡 Идея». Дату можно не ставить" },
+  { k: "Пора снимать", v: "У идеи поставь дату — уйдёт в план" },
+  { k: "Написать сценарий", v: "В карточке «✍ сценарий» — блоки и раскадровка" },
+  { k: "Видео вышло", v: "Статус «Опубликовано» → дата встанет сама, впиши просмотры" },
+  { k: "Вышел пост в TG", v: "Telegram → «+ Пост». Охват впишешь позже" },
+  { k: "Написал лиду", v: "Клиенты → Аутрич. Ответили — жми «Создать проект»" },
+  { k: "Деньги пришли", v: "В проекте «Отметить оплату» — попадёт в Доходы" },
+  { k: "Увидел приём", v: "Вдохновение → потом «Хочу применить»" },
+  { k: "Данные в облаке", v: "Точка внизу меню зелёная — всё сохраняется" },
+  { k: "Бэкап", v: "Раз в неделю: Brand Bank → «Скачать бэкап»" },
 ];
 
 function Guide() {
-  const [open, setOpen] = useState("flow");
-
   return (
     <div className="flex flex-col gap-4 pb-24">
       <div className="px-1">
-        <h1 style={{ color: "#F0EEF5" }}>Как пользоваться</h1>
-        <p className="text-sm mt-1" style={{ color: "#9B93AB" }}>
-          Короткая инструкция по каждой части приложения
-        </p>
+        <h1 style={{ color: "#F5F3F7" }}>Шпаргалка</h1>
       </div>
 
-      <div className="flex flex-col gap-2 px-1">
-        {GUIDE_SECTIONS.map((sec) => {
-          const isOpen = open === sec.id;
-          return (
-            <Card key={sec.id} className="overflow-hidden">
-              <button
-                onClick={() => setOpen(isOpen ? null : sec.id)}
-                className="w-full flex items-center gap-3 p-4 text-left"
-                style={{ background: "transparent" }}
-              >
-                <span style={{ fontSize: "18px" }}>{sec.icon}</span>
-                <span className="flex-1 text-sm font-medium" style={{ color: "#F0EEF5" }}>{sec.title}</span>
-                <span
-                  className="text-xs flex-shrink-0"
-                  style={{ color: "#635a75", transform: isOpen ? "rotate(180deg)" : "none", transition: "transform 0.2s ease" }}
-                >
-                  ▾
-                </span>
-              </button>
-
-              {isOpen && (
-                <div className="px-4 pb-4 flex flex-col gap-3" style={{ animation: "slideUp 0.2s ease" }}>
-                  <p className="text-xs" style={{ color: "#9B93AB", lineHeight: 1.6 }}>{sec.body}</p>
-                  <div className="flex flex-col gap-2">
-                    {sec.steps.map((step, i) => (
-                      <div key={i} className="flex gap-2.5 items-start">
-                        <span
-                          className="num text-[10px] flex-shrink-0 rounded-md flex items-center justify-center"
-                          style={{ color: "#9146FF", background: "#9146FF18", width: "18px", height: "18px", marginTop: "1px" }}
-                        >
-                          {i + 1}
-                        </span>
-                        <span className="text-xs flex-1" style={{ color: "#C9C2D6", lineHeight: 1.55 }}>{step}</span>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
-            </Card>
-          );
-        })}
-      </div>
-
-      <Card className="p-4 mx-1" style={{ borderColor: "#9146FF55" }}>
-        <div className="text-sm font-medium mb-1.5" style={{ color: "#F0EEF5" }}>Главное правило</div>
-        <p className="text-xs" style={{ color: "#9B93AB", lineHeight: 1.6 }}>
-          Не держи ничего в голове. Пришла мысль — жми «💡 Идея» в Контенте.
-          Увидел крутой приём — во Вдохновение. Приложение само проведёт это дальше по цепочке.
-        </p>
+      <Card className="p-1 mx-1">
+        {GUIDE_ROWS.map((r, i) => (
+          <div
+            key={r.k}
+            className="flex items-start gap-3 px-3 py-3"
+            style={{ borderBottom: i < GUIDE_ROWS.length - 1 ? "1px solid rgba(255,255,255,0.05)" : "none" }}
+          >
+            <span className="text-[13px] flex-shrink-0" style={{ color: "#B07FE8", width: "42%", fontWeight: 500 }}>{r.k}</span>
+            <span className="text-[13px] flex-1" style={{ color: "#8A8296", lineHeight: 1.45 }}>{r.v}</span>
+          </div>
+        ))}
       </Card>
+
+      <p className="text-[12px] px-3" style={{ color: "#635a75", lineHeight: 1.5 }}>
+        Главное: не держи в голове. Записал — приложение проведёт дальше по цепочке.
+      </p>
     </div>
   );
 }
@@ -6173,7 +6112,7 @@ const TABS = [
 
   { id: "resources", label: "Ресурсы", icon: "🧰", group: "База знаний" },
   { id: "upgrades", label: "Апгрейды", icon: "🛠", group: "База знаний" },
-  { id: "guide", label: "Как пользоваться", icon: "?", group: "База знаний" },
+  { id: "guide", label: "Шпаргалка", icon: "?", group: "База знаний" },
 ];
 
 const TAB_GROUPS = ["Обзор", "Контент", "Аудитория", "Бизнес", "База знаний"];
