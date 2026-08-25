@@ -1963,10 +1963,12 @@ function normalizeScript(raw) {
   };
 }
 
-/* Картинка кадра. Сжимаем перед сохранением: в базе лежит один JSON,
-   поэтому оригиналы фото туда класть нельзя — раздуется и станет медленным. */
+/* Картинка кадра или целой раскадровки.
+   Сжимаем аккуратно: длинная сторона до 1600px, качество 0.85 —
+   сетка кадров с подписями остаётся читаемой, но JSON в базе не раздувается. */
 function ShotImage({ image, onChange }) {
   const [busy, setBusy] = useState(false);
+  const [full, setFull] = useState(false);
   const inputRef = useRef(null);
 
   const compress = (file) =>
@@ -1975,14 +1977,17 @@ function ShotImage({ image, onChange }) {
       reader.onload = (e) => {
         const img = new Image();
         img.onload = () => {
-          const maxW = 640;
-          const scale = Math.min(1, maxW / img.width);
+          const maxSide = 1600;
+          const scale = Math.min(1, maxSide / Math.max(img.width, img.height));
           const canvas = document.createElement("canvas");
           canvas.width = Math.round(img.width * scale);
           canvas.height = Math.round(img.height * scale);
           const ctx = canvas.getContext("2d");
+          // Плавное масштабирование — иначе мелкий текст на раскадровке рассыпается
+          ctx.imageSmoothingEnabled = true;
+          ctx.imageSmoothingQuality = "high";
           ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-          resolve(canvas.toDataURL("image/jpeg", 0.7));
+          resolve(canvas.toDataURL("image/jpeg", 0.85));
         };
         img.onerror = reject;
         img.src = e.target.result;
@@ -1997,12 +2002,11 @@ function ShotImage({ image, onChange }) {
     try {
       onChange(await compress(file));
     } catch {
-      // молча игнорируем — файл битый или неподдерживаемый
+      // битый файл — просто ничего не делаем
     }
     setBusy(false);
   };
 
-  // Вставка картинки из буфера (Cmd/Ctrl+V прямо в блок)
   const handlePaste = (e) => {
     const item = [...(e.clipboardData?.items || [])].find((i) => i.type.startsWith("image/"));
     if (item) {
@@ -2011,16 +2015,57 @@ function ShotImage({ image, onChange }) {
     }
   };
 
+  // Примерный вес — чтобы видеть, когда картинок становится многовато
+  const sizeKb = image ? Math.round((image.length * 0.75) / 1024) : 0;
+
   if (image) {
     return (
-      <div className="relative rounded-xl overflow-hidden" style={{ border: "1px solid rgba(255,255,255,0.08)" }}>
-        <img src={image} alt="" style={{ width: "100%", display: "block", maxHeight: "260px", objectFit: "cover" }} />
-        <button
-          onClick={() => onChange(null)}
-          className="absolute text-[13px] rounded-full flex items-center justify-center"
-          style={{ top: "8px", right: "8px", width: "28px", height: "28px", background: "rgba(15,5,24,0.75)", color: "#fff", backdropFilter: "blur(6px)" }}
-        >✕</button>
-      </div>
+      <>
+        <div className="relative rounded-xl overflow-hidden" style={{ border: "1px solid rgba(255,255,255,0.08)", background: "#0B0413" }}>
+          <img
+            src={image}
+            alt=""
+            onClick={() => setFull(true)}
+            style={{ width: "100%", display: "block", objectFit: "contain", cursor: "zoom-in" }}
+          />
+          <button
+            onClick={(e) => { e.stopPropagation(); onChange(null); }}
+            className="absolute text-[13px] rounded-full flex items-center justify-center"
+            style={{ top: "8px", right: "8px", width: "28px", height: "28px", background: "rgba(15,5,24,0.75)", color: "#fff", backdropFilter: "blur(6px)" }}
+          >✕</button>
+          <span
+            className="absolute num text-[10px] px-2 py-0.5 rounded-full"
+            style={{ bottom: "8px", left: "8px", background: "rgba(15,5,24,0.7)", color: "#8A8296", backdropFilter: "blur(6px)" }}
+          >
+            {sizeKb} КБ · нажми, чтобы увеличить
+          </span>
+        </div>
+
+        {/* Просмотр на весь экран */}
+        {full && createPortal(
+          <div
+            onClick={() => setFull(false)}
+            className="fixed inset-0 flex items-center justify-center"
+            style={{ background: "rgba(8,3,14,0.96)", zIndex: 90, animation: "fadeIn 0.15s ease" }}
+          >
+            <img
+              src={image}
+              alt=""
+              onClick={(e) => e.stopPropagation()}
+              style={{ maxWidth: "100%", maxHeight: "100%", objectFit: "contain" }}
+            />
+            <button
+              onClick={() => setFull(false)}
+              className="absolute text-[15px] rounded-full flex items-center justify-center"
+              style={{
+                top: "max(16px, env(safe-area-inset-top))", right: "16px",
+                width: "36px", height: "36px", background: "rgba(255,255,255,0.1)", color: "#fff",
+              }}
+            >✕</button>
+          </div>,
+          document.body
+        )}
+      </>
     );
   }
 
@@ -2044,7 +2089,7 @@ function ShotImage({ image, onChange }) {
         }}
       >
         <span style={{ fontSize: "18px" }}>{busy ? "…" : "＋"}</span>
-        <span className="text-[12px]">{busy ? "обрабатываю" : "кадр / референс"}</span>
+        <span className="text-[12px]">{busy ? "обрабатываю" : "кадр или раскадровка"}</span>
       </button>
     </div>
   );
