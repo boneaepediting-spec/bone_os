@@ -1963,6 +1963,93 @@ function normalizeScript(raw) {
   };
 }
 
+/* Картинка кадра. Сжимаем перед сохранением: в базе лежит один JSON,
+   поэтому оригиналы фото туда класть нельзя — раздуется и станет медленным. */
+function ShotImage({ image, onChange }) {
+  const [busy, setBusy] = useState(false);
+  const inputRef = useRef(null);
+
+  const compress = (file) =>
+    new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        const img = new Image();
+        img.onload = () => {
+          const maxW = 640;
+          const scale = Math.min(1, maxW / img.width);
+          const canvas = document.createElement("canvas");
+          canvas.width = Math.round(img.width * scale);
+          canvas.height = Math.round(img.height * scale);
+          const ctx = canvas.getContext("2d");
+          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+          resolve(canvas.toDataURL("image/jpeg", 0.7));
+        };
+        img.onerror = reject;
+        img.src = e.target.result;
+      };
+      reader.onerror = reject;
+      reader.readAsDataURL(file);
+    });
+
+  const handleFile = async (file) => {
+    if (!file || !file.type.startsWith("image/")) return;
+    setBusy(true);
+    try {
+      onChange(await compress(file));
+    } catch {
+      // молча игнорируем — файл битый или неподдерживаемый
+    }
+    setBusy(false);
+  };
+
+  // Вставка картинки из буфера (Cmd/Ctrl+V прямо в блок)
+  const handlePaste = (e) => {
+    const item = [...(e.clipboardData?.items || [])].find((i) => i.type.startsWith("image/"));
+    if (item) {
+      e.preventDefault();
+      handleFile(item.getAsFile());
+    }
+  };
+
+  if (image) {
+    return (
+      <div className="relative rounded-xl overflow-hidden" style={{ border: "1px solid rgba(255,255,255,0.08)" }}>
+        <img src={image} alt="" style={{ width: "100%", display: "block", maxHeight: "260px", objectFit: "cover" }} />
+        <button
+          onClick={() => onChange(null)}
+          className="absolute text-[13px] rounded-full flex items-center justify-center"
+          style={{ top: "8px", right: "8px", width: "28px", height: "28px", background: "rgba(15,5,24,0.75)", color: "#fff", backdropFilter: "blur(6px)" }}
+        >✕</button>
+      </div>
+    );
+  }
+
+  return (
+    <div onPaste={handlePaste}>
+      <input
+        ref={inputRef}
+        type="file"
+        accept="image/*"
+        style={{ display: "none" }}
+        onChange={(e) => { handleFile(e.target.files?.[0]); e.target.value = ""; }}
+      />
+      <button
+        onClick={() => inputRef.current?.click()}
+        className="w-full rounded-xl flex flex-col items-center justify-center gap-1"
+        style={{
+          height: "84px",
+          border: "1px dashed rgba(145,70,255,0.35)",
+          background: "rgba(145,70,255,0.05)",
+          color: "#9146FF",
+        }}
+      >
+        <span style={{ fontSize: "18px" }}>{busy ? "…" : "＋"}</span>
+        <span className="text-[12px]">{busy ? "обрабатываю" : "кадр / референс"}</span>
+      </button>
+    </div>
+  );
+}
+
 function ScriptModal({ title, initial, onClose }) {
   const [blocks, setBlocks] = useState(initial.blocks);
   const [shots, setShots] = useState(initial.shots);
@@ -2035,7 +2122,12 @@ function ScriptModal({ title, initial, onClose }) {
       .map((b) => `${b.label.toUpperCase()}\n${b.text}`)
       .join("\n\n");
     const shotsText = shots.length
-      ? "\n\n— РАСКАДРОВКА —\n" + shots.map((s, i) => `${i + 1}. [${s.type}] ${s.visual}${s.line ? `\n   «${s.line}»` : ""}`).join("\n")
+      ? "\n\n— РАСКАДРОВКА —\n" + shots.map((s, i) => {
+          const parts = [`${i + 1}. [${s.type}]`];
+          if (s.image) parts.push("🖼");
+          if (s.visual) parts.push(s.visual);
+          return parts.join(" ") + (s.line ? `\n   «${s.line}»` : "");
+        }).join("\n")
       : "";
     navigator.clipboard?.writeText(scriptText + shotsText);
   };
@@ -2146,7 +2238,7 @@ function ScriptModal({ title, initial, onClose }) {
         {tab === "shots" && (
           <>
             <p className="text-[12px]" style={{ color: "#635a75", lineHeight: 1.5 }}>
-              Что в кадре и какая реплика звучит в этот момент. Порядок = порядок монтажа.
+              Что в кадре: картинка-референс, описание и реплика. Порядок = порядок монтажа.
             </p>
 
             {shots.map((s, i) => (
@@ -2171,11 +2263,18 @@ function ScriptModal({ title, initial, onClose }) {
                     className="text-[12px] px-1" style={{ color: i === shots.length - 1 ? "#3A3145" : "#635a75" }}>↓</button>
                   <button onClick={() => removeShot(s.id)} className="text-[12px] px-1" style={{ color: "#8A7BA0" }}>✕</button>
                 </div>
+
+                {/* Картинка кадра */}
+                <ShotImage
+                  image={s.image}
+                  onChange={(img) => updateShot(s.id, { image: img })}
+                />
+
                 <input
                   value={s.visual}
                   onChange={(e) => updateShot(s.id, { visual: e.target.value })}
-                  placeholder="Что в кадре — например: руки на клавиатуре, таймлайн на экране"
-                  className="w-full px-3 py-2.5 rounded-xl text-[14px] outline-none mb-2"
+                  placeholder="Что в кадре (необязательно)"
+                  className="w-full px-3 py-2.5 rounded-xl text-[14px] outline-none mb-2 mt-2"
                   style={{ background: "#0F0518", border: "1px solid rgba(255,255,255,0.08)", color: "#F5F3F7" }}
                 />
                 <input
