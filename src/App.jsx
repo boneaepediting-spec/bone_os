@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useState, useMemo, useEffect, useRef } from "react";
-const createPortal = (node) => node;
-
+import { createPortal } from "react-dom";
+import { createClient } from "@supabase/supabase-js";
 
 /* ============================================================
    BONE OS — единый файл.
@@ -233,12 +233,14 @@ const CONFIG = {
 
 
 
-const SUPABASE_URL = undefined;
-const SUPABASE_ANON_KEY = undefined;
+const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL;
+const SUPABASE_ANON_KEY = import.meta.env.VITE_SUPABASE_ANON_KEY;
 
 const isConfigured = Boolean(SUPABASE_URL && SUPABASE_ANON_KEY);
 
-const supabase = null;
+const supabase = isConfigured
+  ? createClient(SUPABASE_URL, SUPABASE_ANON_KEY)
+  : null;
 
 const ROW_ID = 'bone-os';
 
@@ -302,7 +304,11 @@ async function loadState() {
       return local !== null ? local : {};
     }
   }
-  return loadLocal();
+  // Облако не настроено (нет ключей). Локальные данные вернём, но
+  // NULL не возвращаем: иначе приложение решит, что это первый запуск,
+  // и покажет демо-примеры поверх реальных данных, лежащих в облаке.
+  const local = loadLocal();
+  return local !== null ? local : {};
 }
 
 async function saveState(state) {
@@ -380,9 +386,22 @@ function subscribeToState(onChange) {
   return () => supabase.removeChannel(channel);
 }
 
-function loadLocal() { return null; }
+function loadLocal() {
+  try {
+    const raw = localStorage.getItem(LOCAL_KEY);
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+}
 
-function saveLocal() {}
+function saveLocal(state) {
+  try {
+    localStorage.setItem(LOCAL_KEY, JSON.stringify(state));
+  } catch (e) {
+    console.error('localStorage write failed:', e);
+  }
+}
 
 /* ===== STORE ===== */
 const seedContent = [
@@ -542,7 +561,7 @@ function StoreProvider({ children }) {
   // Свои недельные цели: { id, label, target, source }
   const [customWeeklyGoals, setCustomWeeklyGoals] = useState([]);
 
-  const [isLoaded, setIsLoaded] = useState(true);
+  const [isLoaded, setIsLoaded] = useState(false);
   const [storageStatus, setStorageStatus] = useState('cloud');
   const [lastSavedAt, setLastSavedAt] = useState(null);
   const saveTimer = useRef(null);
@@ -618,7 +637,13 @@ function StoreProvider({ children }) {
     let cancelled = false;
     loadState().then((saved) => {
       if (cancelled) return;
-      applySnapshot(saved || FIRST_RUN_SEED);
+      if (saved) {
+        // Есть сохранённые данные — применяем ровно их, включая пустые списки
+        applySnapshot(saved);
+      } else {
+        // Хранилище пустое — самый первый запуск, показываем примеры
+        applySnapshot(FIRST_RUN_SEED);
+      }
       setStorageStatus(getStorageStatus());
       setIsLoaded(true);
     });
@@ -6395,6 +6420,67 @@ const TAB_GROUPS = ["Обзор", "Контент", "Аудитория", "Би�
 /* Главные вкладки в нижнем меню на телефоне — остальные под кнопкой "Ещё" */
 const MOBILE_MAIN = ["dashboard", "planner", "weekly", "projects"];
 
+/* Предупреждение, когда приложение не видит облако.
+   Без него легко решить, что данные пропали, хотя они лежат в базе. */
+function CloudWarning() {
+  const { storageStatus, reconnectStorage } = useStore();
+  const [retrying, setRetrying] = useState(false);
+  const [hidden, setHidden] = useState(false);
+
+  if (storageStatus === "cloud" || hidden) return null;
+
+  const isLocal = storageStatus === "local";
+
+  const retry = async () => {
+    setRetrying(true);
+    await reconnectStorage();
+    setRetrying(false);
+  };
+
+  return (
+    <div
+      className="rounded-2xl p-4 mb-4 mx-1"
+      style={{
+        background: isLocal ? "rgba(217,160,59,0.1)" : "rgba(217,110,110,0.1)",
+        border: `1px solid ${isLocal ? "rgba(217,160,59,0.35)" : "rgba(217,110,110,0.35)"}`,
+      }}
+    >
+      <div className="flex items-start gap-2.5">
+        <span style={{ fontSize: "16px", lineHeight: 1.2 }}>{isLocal ? "⚠️" : "🔌"}</span>
+        <div className="flex flex-col gap-1 flex-1 min-w-0">
+          <span className="text-[14px] font-semibold" style={{ color: isLocal ? "#D9A03B" : "#E88B8B" }}>
+            {isLocal ? "Нет доступа к облаку" : "База не отвечает"}
+          </span>
+          <span className="text-[12px]" style={{ color: "#9B93AB", lineHeight: 1.5 }}>
+            {isLocal
+              ? "Приложение не получило ключи Supabase. Твои данные в базе целы — их просто не видно. Проверь переменные VITE_SUPABASE_URL и VITE_SUPABASE_ANON_KEY на Vercel и сделай Redeploy без кэша."
+              : "Похоже, проект Supabase на паузе. Зайди в панель Supabase и восстанови его, потом нажми «Переподключиться»."}
+          </span>
+          <span className="text-[12px] mt-0.5" style={{ color: "#8A7BA0" }}>
+            Пока связи нет, изменения в облако не пишутся — старые данные не затрутся.
+          </span>
+          <div className="flex gap-2 mt-2">
+            <button
+              onClick={retry}
+              className="text-[12px] px-3 py-1.5 rounded-lg"
+              style={{ background: "rgba(255,255,255,0.08)", color: "#F5F3F7" }}
+            >
+              {retrying ? "Проверяю…" : "Переподключиться"}
+            </button>
+            <button
+              onClick={() => setHidden(true)}
+              className="text-[12px] px-3 py-1.5 rounded-lg"
+              style={{ color: "#6B6478" }}
+            >
+              Скрыть
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function BoneOSInner() {
   const [tab, setTab] = useState("dashboard");
   const [moreOpen, setMoreOpen] = useState(false);
@@ -6567,6 +6653,7 @@ function BoneOSInner() {
         className="content-area flex-1 overflow-y-auto px-3 pt-5 max-w-md mx-auto w-full md:max-w-none md:mx-0"
         style={{ paddingTop: "max(20px, env(safe-area-inset-top))" }}
       >
+        <CloudWarning />
         {tab === "dashboard" && <Dashboard onGoTab={setTab} />}
         {tab === "planner" && <ContentPlanner />}
         {tab === "weekly" && <WeeklySystem />}
