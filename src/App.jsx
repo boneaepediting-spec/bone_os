@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useState, useMemo, useEffect, useRef } from "react";
-import { createPortal } from "react-dom";
-import { createClient } from "@supabase/supabase-js";
+const createPortal = (node) => node;
+
 
 /* ============================================================
    BONE OS — единый файл.
@@ -21,6 +21,11 @@ const CONFIG = {
   platforms: ["TikTok", "YouTube", "Instagram", "Telegram"],
   // Куда обычно уходит один и тот же вертикальный ролик — кнопка «Шорт везде»
   shortPlatforms: ["TikTok", "YouTube", "Instagram"],
+  // Форматы контента — у шортсов и длинных роликов разная логика и цели
+  contentFormats: [
+    { id: "short", label: "Шортс", color: "#9146FF", platforms: ["TikTok", "YouTube", "Instagram"] },
+    { id: "long", label: "Длинное видео", color: "#E0616F", platforms: ["YouTube"] },
+  ],
   pillars: [
     { id: "bip", name: "Путь и бизнес", target: 40, color: "#9146FF", desc: "Как строю Ethena Visuals: клиенты, доходы, ошибки, закулисье работы" },
     { id: "edit", name: "Монтаж и польза", target: 30, color: "#3D9A5C", desc: "Приёмы монтажа, разборы, советы новичкам — то, чему учишь" },
@@ -38,7 +43,9 @@ const CONFIG = {
     { id: "ig", label: "Подписчики Instagram", auto: true, unit: "" },
     { id: "tt", label: "Подписчики TikTok", auto: true, unit: "" },
     { id: "yt", label: "Подписчики YouTube", auto: true, unit: "" },
-    { id: "videos_published", label: "Опубликовано видео", auto: true, unit: "" },
+    { id: "videos_published", label: "Опубликовано видео (всё)", auto: true, unit: "" },
+    { id: "shorts_published", label: "Опубликовано шортсов", auto: true, unit: "" },
+    { id: "long_published", label: "Опубликовано длинных видео", auto: true, unit: "" },
     { id: "total_views", label: "Просмотры всего", auto: true, unit: "" },
     { id: "earned", label: "Заработано", auto: true, unit: "$" },
     { id: "clients", label: "Клиентов", auto: true, unit: "" },
@@ -226,14 +233,12 @@ const CONFIG = {
 
 
 
-const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL;
-const SUPABASE_ANON_KEY = import.meta.env.VITE_SUPABASE_ANON_KEY;
+const SUPABASE_URL = undefined;
+const SUPABASE_ANON_KEY = undefined;
 
 const isConfigured = Boolean(SUPABASE_URL && SUPABASE_ANON_KEY);
 
-const supabase = isConfigured
-  ? createClient(SUPABASE_URL, SUPABASE_ANON_KEY)
-  : null;
+const supabase = null;
 
 const ROW_ID = 'bone-os';
 
@@ -375,22 +380,9 @@ function subscribeToState(onChange) {
   return () => supabase.removeChannel(channel);
 }
 
-function loadLocal() {
-  try {
-    const raw = localStorage.getItem(LOCAL_KEY);
-    return raw ? JSON.parse(raw) : null;
-  } catch {
-    return null;
-  }
-}
+function loadLocal() { return null; }
 
-function saveLocal(state) {
-  try {
-    localStorage.setItem(LOCAL_KEY, JSON.stringify(state));
-  } catch (e) {
-    console.error('localStorage write failed:', e);
-  }
-}
+function saveLocal() {}
 
 /* ===== STORE ===== */
 const seedContent = [
@@ -474,6 +466,7 @@ const seedGoals = [
   { id: "goal2", title: "30 видео за сезон", metric: "videos_published", target: 30, current: 0 },
   { id: "goal3", title: "100 000 просмотров", metric: "total_views", target: 100000, current: 0 },
   { id: "goal4", title: "$10 000 заработать", metric: "earned", target: 10000, current: 0 },
+  { id: "goal5", title: "1 длинное видео в месяц", metric: "long_published", target: 1, period: "month", current: 0 },
 ];
 
 const seedUpgrades = [
@@ -549,7 +542,7 @@ function StoreProvider({ children }) {
   // Свои недельные цели: { id, label, target, source }
   const [customWeeklyGoals, setCustomWeeklyGoals] = useState([]);
 
-  const [isLoaded, setIsLoaded] = useState(false);
+  const [isLoaded, setIsLoaded] = useState(true);
   const [storageStatus, setStorageStatus] = useState('cloud');
   const [lastSavedAt, setLastSavedAt] = useState(null);
   const saveTimer = useRef(null);
@@ -625,13 +618,7 @@ function StoreProvider({ children }) {
     let cancelled = false;
     loadState().then((saved) => {
       if (cancelled) return;
-      if (saved) {
-        // Есть сохранённые данные — применяем ровно их, включая пустые списки
-        applySnapshot(saved);
-      } else {
-        // Хранилище пустое — самый первый запуск, показываем примеры
-        applySnapshot(FIRST_RUN_SEED);
-      }
+      applySnapshot(saved || FIRST_RUN_SEED);
       setStorageStatus(getStorageStatus());
       setIsLoaded(true);
     });
@@ -2395,6 +2382,19 @@ function ContentCard({ c, updateContent, removeContent, toggleContentPlatform })
           )}
           <div className="flex items-center gap-2 flex-wrap">
             <Badge color={p?.color}>{p?.name}</Badge>
+            {(() => {
+              const fmt = CONFIG.contentFormats.find((f) => f.id === (c.format || "short"));
+              return (
+                <button
+                  onClick={() => updateContent(c.id, { format: c.format === "long" ? "short" : "long" })}
+                  className="text-[11px] px-2 py-0.5 rounded-full"
+                  style={{ background: `${fmt.color}22`, color: fmt.color, fontWeight: 600 }}
+                  title="Переключить формат"
+                >
+                  {fmt.label}
+                </button>
+              );
+            })()}
             {c.date && <span className="text-xs num" style={{ color: "#635a75" }}>{c.date}</span>}
           </div>
         </div>
@@ -2685,13 +2685,18 @@ function ContentPlanner() {
   const [showForm, setShowForm] = useState(false);
   const [showIdea, setShowIdea] = useState(false);
   const [filterStatus, setFilterStatus] = useState("all");
+  const [filterFormat, setFilterFormat] = useState("all");
   const [view, setView] = useState("list");
   const [form, setForm] = useState({
-    title: "", platforms: [...CONFIG.shortPlatforms], pillarId: CONFIG.pillars[0].id, status: CONFIG.statuses[0], date: "", hook: "",
+    title: "", format: "short", platforms: [...CONFIG.shortPlatforms], pillarId: CONFIG.pillars[0].id, status: CONFIG.statuses[0], date: "", hook: "",
   });
   const [ideaForm, setIdeaForm] = useState({ title: "", hook: "", pillarId: CONFIG.pillars[0].id });
 
-  const filtered = filterStatus === "all" ? content : content.filter((c) => c.status === filterStatus);
+  const filtered = content.filter((c) => {
+    const okStatus = filterStatus === "all" || c.status === filterStatus;
+    const okFormat = filterFormat === "all" || (c.format || "short") === filterFormat;
+    return okStatus && okFormat;
+  });
   const sorted = [...filtered].sort((a, b) => {
     // Идеи (без даты) — вниз, остальное по дате
     if (!a.date && !b.date) return 0;
@@ -2705,7 +2710,7 @@ function ContentPlanner() {
   const submit = () => {
     if (!form.title.trim() || !form.date) return;
     addContent({ ...form, platform: form.platforms[0] || "" });
-    setForm({ title: "", platforms: [...CONFIG.shortPlatforms], pillarId: CONFIG.pillars[0].id, status: CONFIG.statuses[0], date: "", hook: "" });
+    setForm({ title: "", format: "short", platforms: [...CONFIG.shortPlatforms], pillarId: CONFIG.pillars[0].id, status: CONFIG.statuses[0], date: "", hook: "" });
     setShowForm(false);
   };
 
@@ -2791,6 +2796,36 @@ function ContentPlanner() {
             className="px-3 py-2.5 rounded-xl text-sm outline-none"
             style={{ background: "#0F0518", border: "1px solid #2E1B47", color: "#F0EEF5" }}
           />
+
+          {/* Формат — шортс или длинное видео */}
+          <div className="flex flex-col gap-2">
+            <span className="text-[10px]" style={{ color: "#635a75", letterSpacing: "0.08em" }}>ФОРМАТ</span>
+            <div className="flex gap-1.5">
+              {CONFIG.contentFormats.map((f) => {
+                const on = (form.format || "short") === f.id;
+                return (
+                  <button
+                    key={f.id}
+                    onClick={() => setForm({
+                      ...form,
+                      format: f.id,
+                      // Длинное видео идёт только на YouTube
+                      platforms: f.id === "long" ? ["YouTube"] : [...CONFIG.shortPlatforms],
+                    })}
+                    className="flex-1 text-[13px] py-2.5 rounded-xl"
+                    style={{
+                      background: on ? f.color : "#0F0518",
+                      color: on ? "#fff" : "#8A8296",
+                      border: `1px solid ${on ? f.color : "rgba(255,255,255,0.08)"}`,
+                      fontWeight: on ? 600 : 500,
+                    }}
+                  >
+                    {f.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
 
           {/* Площадки — мультивыбор */}
           <div className="flex flex-col gap-2">
@@ -2900,6 +2935,33 @@ function ContentPlanner() {
         <CalendarView content={content} updateContent={updateContent} removeContent={removeContent} />
       ) : (
         <>
+          {/* Фильтр по формату */}
+          <div className="flex gap-1.5 px-1">
+            {[
+              { id: "all", label: "Всё", color: "#9146FF" },
+              ...CONFIG.contentFormats,
+            ].map((f) => {
+              const cnt = f.id === "all"
+                ? content.length
+                : content.filter((c) => (c.format || "short") === f.id).length;
+              const on = filterFormat === f.id;
+              return (
+                <button
+                  key={f.id}
+                  onClick={() => setFilterFormat(f.id)}
+                  className="flex-1 text-[13px] py-2 rounded-xl"
+                  style={{
+                    background: on ? f.color : "rgba(255,255,255,0.05)",
+                    color: on ? "#fff" : "#8A8296",
+                    fontWeight: on ? 600 : 500,
+                  }}
+                >
+                  {f.label} <span className="num">{cnt}</span>
+                </button>
+              );
+            })}
+          </div>
+
           {/* Фильтр по статусу */}
           <div className="flex gap-2 px-1 overflow-x-auto pb-1">
             <button
@@ -4788,20 +4850,57 @@ function TrendRadar() {
 /* ============================================================
    ЦЕЛИ — гибкие, любые. Факт считается из данных или вручную.
    ============================================================ */
+/* Начало периода цели: месяц, неделя или всё время */
+function goalPeriodStart(period) {
+  const now = new Date();
+  if (period === "month") return new Date(now.getFullYear(), now.getMonth(), 1);
+  if (period === "week") {
+    const d = startOfWeek();
+    d.setHours(0, 0, 0, 0);
+    return d;
+  }
+  return new Date(2000, 0, 1);
+}
+
 function computeGoalActual(goal, ctx) {
   const { content, audience, projects, outreach = [] } = ctx;
   const latest = [...audience].sort((a, b) => new Date(a.date) - new Date(b.date)).slice(-1)[0] || {};
+
+  // Цель может считаться за месяц/неделю, а не за всё время
+  const from = goalPeriodStart(goal.period);
+  const inPeriod = (dateStr) => {
+    if (!goal.period || goal.period === "all") return true;
+    if (!dateStr) return false;
+    return new Date(dateStr) >= from;
+  };
+  const pubDate = (c) => c.publishedDate || c.date;
+  const publishedIn = (extra = () => true) =>
+    content.filter((c) => c.status === "Опубликовано" && extra(c) && inPeriod(pubDate(c)));
+  const isLong = (c) => c.format === "long";
+  const isShort = (c) => c.format !== "long"; // всё, что не длинное — шортс
+
   switch (goal.metric) {
+    // Подписчики — это всегда текущее значение, период не применяем
     case "tg": return Number(latest.tg) || 0;
     case "ig": return Number(latest.ig) || 0;
     case "tt": return Number(latest.tt) || 0;
     case "yt": return Number(latest.yt) || 0;
-    case "videos_published": return content.filter((c) => c.status === "Опубликовано").length;
-    case "total_views": return content.reduce((s, c) => s + (Number(c.views) || 0), 0);
-    case "earned": return projects.filter((p) => p.paid).reduce((s, p) => s + (Number(p.payment) || 0), 0);
-    case "clients": return new Set(projects.filter((p) => p.paid).map((p) => p.client)).size;
-    case "outreach_total": return outreach.filter((o) => o.status !== "new").length;
-    case "outreach_clients": return outreach.filter((o) => o.status === "client").length;
+
+    case "videos_published": return publishedIn().length;
+    case "shorts_published": return publishedIn(isShort).length;
+    case "long_published": return publishedIn(isLong).length;
+    case "total_views": return publishedIn().reduce((s, c) => s + (Number(c.views) || 0), 0);
+
+    case "earned":
+      return projects
+        .filter((p) => p.paid && inPeriod(p.paidDate))
+        .reduce((s, p) => s + (Number(p.payment) || 0), 0);
+    case "clients":
+      return new Set(projects.filter((p) => p.paid && inPeriod(p.paidDate)).map((p) => p.client)).size;
+
+    case "outreach_total": return outreach.filter((o) => o.status !== "new" && inPeriod(o.date)).length;
+    case "outreach_clients": return outreach.filter((o) => o.status === "client" && inPeriod(o.date)).length;
+
     default: return Number(goal.current) || 0; // manual
   }
 }
@@ -4809,7 +4908,7 @@ function computeGoalActual(goal, ctx) {
 function Goals() {
   const { goals, addGoal, updateGoal, removeGoal, content, audience, projects, outreach } = useStore();
   const [showForm, setShowForm] = useState(false);
-  const [form, setForm] = useState({ title: "", metric: "manual", target: "" });
+  const [form, setForm] = useState({ title: "", metric: "manual", target: "", period: "all" });
 
   const ctx = { content, audience, projects, outreach };
 
@@ -4825,8 +4924,8 @@ function Goals() {
 
   const submit = () => {
     if (!form.title.trim() || !form.target) return;
-    addGoal({ title: form.title, metric: form.metric, target: Number(form.target), current: 0 });
-    setForm({ title: "", metric: "manual", target: "" });
+    addGoal({ title: form.title, metric: form.metric, target: Number(form.target), period: form.period || "all", current: 0 });
+    setForm({ title: "", metric: "manual", target: "", period: "all" });
     setShowForm(false);
   };
 
@@ -4865,6 +4964,37 @@ function Goals() {
             </select>
           </div>
           <div className="flex flex-col gap-1.5">
+            <span className="text-[11px] px-1" style={{ color: "#6B6478", letterSpacing: "0.04em" }}>ЗА КАКОЙ СРОК</span>
+            <div className="flex gap-1.5">
+              {[
+                { id: "all", label: "Всего" },
+                { id: "month", label: "В месяц" },
+                { id: "week", label: "В неделю" },
+              ].map((p) => {
+                const on = (form.period || "all") === p.id;
+                return (
+                  <button
+                    key={p.id}
+                    onClick={() => setForm({ ...form, period: p.id })}
+                    className="flex-1 text-[13px] py-2.5 rounded-xl"
+                    style={{
+                      background: on ? "#9146FF" : "#0F0518",
+                      color: on ? "#fff" : "#8A8296",
+                      border: `1px solid ${on ? "#9146FF" : "rgba(255,255,255,0.08)"}`,
+                      fontWeight: on ? 600 : 500,
+                    }}
+                  >
+                    {p.label}
+                  </button>
+                );
+              })}
+            </div>
+            <p className="text-[11px] px-1" style={{ color: "#4A4358" }}>
+              «В месяц» — счётчик сбрасывается каждый месяц. Для подписчиков срок не важен.
+            </p>
+          </div>
+
+          <div className="flex flex-col gap-1.5">
             <span className="text-[11px] px-1" style={{ color: "#6B6478", letterSpacing: "0.04em" }}>ЦЕЛЬ (ЧИСЛО)</span>
             <NumInput
               placeholder="50"
@@ -4896,6 +5026,7 @@ function Goals() {
                 </div>
                 <span className="text-[12px]" style={{ color: "#6B6478" }}>
                   {g.meta.auto ? `авто · ${g.meta.label}` : "ручной счётчик"}
+                  {g.period === "month" ? " · за этот месяц" : g.period === "week" ? " · за эту неделю" : ""}
                 </span>
               </div>
               <DeleteButton onDelete={() => removeGoal(g.id)} itemName="эту цель" />
