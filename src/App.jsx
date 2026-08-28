@@ -22,6 +22,14 @@ const CONFIG = {
   // Куда обычно уходит один и тот же вертикальный ролик — кнопка «Шорт везде»
   shortPlatforms: ["TikTok", "YouTube", "Instagram"],
   // Форматы контента — у шортсов и длинных роликов разная логика и цели
+  // Типы источников дохода. tab — куда ведёт кнопка «Открыть»
+  incomeTypes: [
+    { id: "products", label: "Цифровые продукты", color: "#9146FF" },
+    { id: "clients", label: "Клиентская работа", color: "#3D9A5C" },
+    { id: "commercial", label: "Коммерческие съёмки", color: "#6E9CD9" },
+    { id: "other", label: "Другое", color: "#8A8296" },
+  ],
+
   contentFormats: [
     { id: "short", label: "Шортс", color: "#9146FF", platforms: ["TikTok", "YouTube", "Instagram"] },
     { id: "long", label: "Длинное видео", color: "#E0616F", platforms: ["YouTube"] },
@@ -480,6 +488,12 @@ const seedInspiration = [
   { id: "insp3", title: "Grand reveal — angel sounds", tags: ["comp", "sound"], link: "https://youtu.be/V0?t=928", note: "" },
 ];
 
+const seedIncomeSources = [
+  { id: "src1", name: "Bonepacks", type: "products", status: "active", monthly: 0, total: 0, orders: 0, note: "Цифровые продукты для видеомонтажёров", tab: "" },
+  { id: "src2", name: "Editing / Client Work", type: "clients", status: "active", monthly: 0, total: 0, orders: 0, note: "Заказы на видеомонтаж", tab: "projects" },
+  { id: "src3", name: "Ethena Visuals", type: "commercial", status: "active", monthly: 0, total: 0, orders: 0, note: "Коммерческие съёмки и проекты", tab: "" },
+];
+
 const seedGoals = [
   { id: "goal1", title: "1000 подписчиков в Telegram", metric: "tg", target: 1000, current: 0 },
   { id: "goal2", title: "30 видео за сезон", metric: "videos_published", target: 30, current: 0 },
@@ -547,6 +561,8 @@ function StoreProvider({ children }) {
   // Пользовательские цели — любые, которые заводит сам.
   // metric: откуда берётся факт (auto-источник или "manual")
   const [goals, setGoals] = useState([]);
+  // Источники дохода: откуда приходят деньги и сколько каждый приносит
+  const [incomeSources, setIncomeSources] = useState([]);
   // Свои категории, которые пользователь добавляет к базовым.
   // Ключи: resourceTypes, niches, tgTags — по каждому свой список строк.
   const [customCategories, setCustomCategories] = useState({});
@@ -586,6 +602,7 @@ function StoreProvider({ children }) {
     audienceGoals: [audienceGoals, setAudienceGoals],
     contentGoals: [contentGoals, setContentGoals],
     goals: [goals, setGoals],
+    incomeSources: [incomeSources, setIncomeSources],
     customCategories: [customCategories, setCustomCategories],
     pillarOverrides: [pillarOverrides, setPillarOverrides],
     weeklyTargets: [weeklyTargets, setWeeklyTargets],
@@ -628,6 +645,7 @@ function StoreProvider({ children }) {
     resources: seedResources,
     upgrades: seedUpgrades,
     goals: seedGoals,
+    incomeSources: seedIncomeSources,
     customCategories: {},
     pillarOverrides: {},
   };
@@ -684,7 +702,7 @@ function StoreProvider({ children }) {
     return () => clearTimeout(saveTimer.current);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [content, audience, tgPosts, projects, ideas, reflections, trends,
-      insights, retention, outreach, inspiration, resources, upgrades, audienceGoals, contentGoals, goals, customCategories, pillarOverrides, weeklyTargets, weeklyManual, customWeeklyGoals, isLoaded]);
+      insights, retention, outreach, inspiration, resources, upgrades, audienceGoals, contentGoals, goals, incomeSources, customCategories, pillarOverrides, weeklyTargets, weeklyManual, customWeeklyGoals, isLoaded]);
 
   const reconnectStorage = async () => {
     const ok = await retryCloud();
@@ -957,6 +975,20 @@ function StoreProvider({ children }) {
   const removeCategory = (kind, name) =>
     setCustomCategories((prev) => ({ ...prev, [kind]: (prev[kind] || []).filter((c) => c !== name) }));
 
+  const addIncomeSource = (src) =>
+    setIncomeSources((prev) => [...prev, {
+      id: `src${Date.now()}`,
+      status: "active",
+      monthly: 0,
+      total: 0,
+      orders: 0,
+      ...src,
+    }]);
+  const updateIncomeSource = (id, patch) =>
+    setIncomeSources((prev) => prev.map((s) => (s.id === id ? { ...s, ...patch } : s)));
+  const removeIncomeSource = (id) =>
+    setIncomeSources((prev) => prev.filter((s) => s.id !== id));
+
   const addGoal = (goal) =>
     setGoals((prev) => [...prev, { id: `goal${Date.now()}`, current: 0, ...goal }]);
   const updateGoal = (id, patch) =>
@@ -1021,6 +1053,7 @@ function StoreProvider({ children }) {
     audienceGoals, setAudienceGoal,
     contentGoals, setContentGoal,
     goals, addGoal, updateGoal, removeGoal,
+    incomeSources, addIncomeSource, updateIncomeSource, removeIncomeSource,
     customCategories, addCategory, removeCategory,
     pillarOverrides, setPillarOverride,
     weeklyTargets, setWeeklyTarget,
@@ -5222,9 +5255,253 @@ function GoalsReflection() {
    FINANCES — доходы (из проектов) + расходы + прибыль
    ============================================================ */
 /* ============================================================
+   ИСТОЧНИКИ ДОХОДА — откуда приходят деньги и сколько даёт каждое направление
+   ============================================================ */
+function IncomeSources({ onGoTab }) {
+  const { incomeSources, addIncomeSource, updateIncomeSource, removeIncomeSource, projects } = useStore();
+  const [showForm, setShowForm] = useState(false);
+  const [form, setForm] = useState({ name: "", type: "products", note: "" });
+
+  const typeById = (id) => CONFIG.incomeTypes.find((t) => t.id === id) || CONFIG.incomeTypes[3];
+
+  // Клиентские источники тянут цифры из проектов автоматически
+  const now = new Date();
+  const clientTotal = projects.filter((p) => p.paid).reduce((s, p) => s + (Number(p.payment) || 0), 0);
+  const clientMonth = projects
+    .filter((p) => p.paid && p.paidDate && new Date(p.paidDate) >= new Date(now.getFullYear(), now.getMonth(), 1))
+    .reduce((s, p) => s + (Number(p.payment) || 0), 0);
+  const clientOrders = projects.filter((p) => p.paid).length;
+
+  const enriched = incomeSources.map((s) => {
+    const auto = s.tab === "projects";
+    return {
+      ...s,
+      meta: typeById(s.type),
+      totalVal: auto ? clientTotal : Number(s.total) || 0,
+      monthVal: auto ? clientMonth : Number(s.monthly) || 0,
+      ordersVal: auto ? clientOrders : Number(s.orders) || 0,
+      auto,
+    };
+  });
+
+  const activeList = enriched.filter((s) => s.status === "active");
+  const totalIncome = enriched.reduce((sum, s) => sum + s.totalVal, 0);
+  const monthIncome = enriched.reduce((sum, s) => sum + s.monthVal, 0);
+
+  const submit = () => {
+    if (!form.name.trim()) return;
+    addIncomeSource({ name: form.name.trim(), type: form.type, note: form.note });
+    setForm({ name: "", type: "products", note: "" });
+    setShowForm(false);
+  };
+
+  return (
+    <div className="flex flex-col gap-3 mt-2">
+      <div className="flex items-center justify-between px-1">
+        <span className="text-[15px] font-semibold" style={{ color: "#F5F3F7" }}>Источники дохода</span>
+        <button
+          onClick={() => setShowForm((s) => !s)}
+          className="text-[13px] px-3.5 py-1.5 rounded-full font-semibold"
+          style={{ background: "#9146FF", color: "#fff" }}
+        >
+          {showForm ? "Закрыть" : "+ Источник"}
+        </button>
+      </div>
+
+      {/* Общая сводка */}
+      <Card className="p-5 mx-1">
+        <div className="flex items-end justify-between">
+          <div className="flex flex-col">
+            <span className="text-[10px] mb-1" style={{ color: "#635a75", letterSpacing: "0.1em" }}>TOTAL INCOME</span>
+            <span className="num" style={{ fontSize: "30px", color: "#3D9A5C", lineHeight: 1 }}>
+              ${totalIncome.toLocaleString()}
+            </span>
+          </div>
+          <div className="flex flex-col items-end">
+            <span className="text-[10px] mb-1" style={{ color: "#635a75", letterSpacing: "0.1em" }}>В ЭТОМ МЕСЯЦЕ</span>
+            <span className="num text-[18px]" style={{ color: "#F5F3F7" }}>${monthIncome.toLocaleString()}</span>
+          </div>
+        </div>
+        <div className="flex items-center gap-2 mt-3 pt-3" style={{ borderTop: "1px solid rgba(255,255,255,0.06)" }}>
+          <span className="text-[12px]" style={{ color: "#8A8296" }}>
+            Активных источников: <span className="num" style={{ color: "#F5F3F7" }}>{activeList.length}</span>
+          </span>
+        </div>
+        {/* Вклад каждого источника */}
+        {totalIncome > 0 && (
+          <div className="flex w-full rounded-full overflow-hidden mt-3" style={{ height: "6px", background: "rgba(255,255,255,0.06)" }}>
+            {enriched.filter((s) => s.totalVal > 0).map((s) => (
+              <div key={s.id} style={{ width: `${(s.totalVal / totalIncome) * 100}%`, background: s.meta.color }} />
+            ))}
+          </div>
+        )}
+      </Card>
+
+      {showForm && (
+        <Card className="p-4 mx-1 flex flex-col gap-3">
+          <input
+            autoFocus
+            placeholder="Название источника"
+            value={form.name}
+            onChange={(e) => setForm({ ...form, name: e.target.value })}
+            className="px-4 py-3 rounded-2xl text-[15px] outline-none"
+            style={{ background: "#0F0518", border: "1px solid rgba(255,255,255,0.08)", color: "#F5F3F7" }}
+          />
+          <div className="flex gap-1.5 flex-wrap">
+            {CONFIG.incomeTypes.map((t) => {
+              const on = form.type === t.id;
+              return (
+                <button
+                  key={t.id}
+                  onClick={() => setForm({ ...form, type: t.id })}
+                  className="text-[12px] px-3 py-2 rounded-xl"
+                  style={{
+                    background: on ? t.color : "#0F0518",
+                    color: on ? "#fff" : "#8A8296",
+                    border: `1px solid ${on ? t.color : "rgba(255,255,255,0.08)"}`,
+                    fontWeight: on ? 600 : 500,
+                  }}
+                >
+                  {t.label}
+                </button>
+              );
+            })}
+          </div>
+          <input
+            placeholder="Описание (необязательно)"
+            value={form.note}
+            onChange={(e) => setForm({ ...form, note: e.target.value })}
+            className="px-4 py-3 rounded-2xl text-[15px] outline-none"
+            style={{ background: "#0F0518", border: "1px solid rgba(255,255,255,0.08)", color: "#F5F3F7" }}
+          />
+          <button onClick={submit} className="text-[15px] px-4 py-3 rounded-2xl font-semibold" style={{ background: "#3D9A5C", color: "#fff" }}>
+            Добавить источник
+          </button>
+        </Card>
+      )}
+
+      {/* Карточки источников */}
+      <div className="flex flex-col gap-2.5 px-1">
+        {enriched.map((s) => {
+          const inactive = s.status !== "active";
+          return (
+            <Card key={s.id} className="p-4" style={inactive ? { opacity: 0.5 } : {}}>
+              <div className="flex justify-between items-start gap-2">
+                <div className="flex flex-col gap-1 flex-1 min-w-0">
+                  <div className="flex items-center gap-2">
+                    <span className="rounded-full flex-shrink-0" style={{ width: "8px", height: "8px", background: s.meta.color }} />
+                    <EditableTitle
+                      value={s.name}
+                      onSave={(v) => updateIncomeSource(s.id, { name: v })}
+                      className="text-[16px] font-semibold"
+                      style={{ color: "#F5F3F7" }}
+                    />
+                  </div>
+                  <select
+                    value={s.type}
+                    onChange={(e) => updateIncomeSource(s.id, { type: e.target.value })}
+                    className="text-[11px] rounded-full px-2 py-0.5 outline-none self-start"
+                    style={{ background: `${s.meta.color}22`, color: s.meta.color, border: "none", fontWeight: 600 }}
+                  >
+                    {CONFIG.incomeTypes.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}
+                  </select>
+                  <EditableTitle
+                    value={s.note || ""}
+                    onSave={(v) => updateIncomeSource(s.id, { note: v })}
+                    placeholder="+ описание"
+                    className="text-[12px]"
+                    style={{ color: "#8A8296" }}
+                  />
+                </div>
+                <DeleteButton onDelete={() => removeIncomeSource(s.id)} itemName="этот источник" />
+              </div>
+
+              {/* Цифры */}
+              <div className="grid grid-cols-3 gap-2 mt-3">
+                <div className="flex flex-col">
+                  <span className="text-[10px] mb-1" style={{ color: "#635a75" }}>ВСЕГО</span>
+                  {s.auto ? (
+                    <span className="num text-[15px]" style={{ color: "#3D9A5C" }}>${s.totalVal.toLocaleString()}</span>
+                  ) : (
+                    <NumInput
+                      value={s.total ?? 0}
+                      onCommit={(v) => updateIncomeSource(s.id, { total: Number(v) || 0 })}
+                      className="num text-[15px] rounded-lg outline-none px-2 py-1"
+                      style={{ background: "#0F0518", border: "1px solid rgba(255,255,255,0.08)", color: "#3D9A5C", width: "100%" }}
+                    />
+                  )}
+                </div>
+                <div className="flex flex-col">
+                  <span className="text-[10px] mb-1" style={{ color: "#635a75" }}>ЗА МЕСЯЦ</span>
+                  {s.auto ? (
+                    <span className="num text-[15px]" style={{ color: "#F5F3F7" }}>${s.monthVal.toLocaleString()}</span>
+                  ) : (
+                    <NumInput
+                      value={s.monthly ?? 0}
+                      onCommit={(v) => updateIncomeSource(s.id, { monthly: Number(v) || 0 })}
+                      className="num text-[15px] rounded-lg outline-none px-2 py-1"
+                      style={{ background: "#0F0518", border: "1px solid rgba(255,255,255,0.08)", color: "#F5F3F7", width: "100%" }}
+                    />
+                  )}
+                </div>
+                <div className="flex flex-col">
+                  <span className="text-[10px] mb-1" style={{ color: "#635a75" }}>ЗАКАЗОВ</span>
+                  {s.auto ? (
+                    <span className="num text-[15px]" style={{ color: "#F5F3F7" }}>{s.ordersVal}</span>
+                  ) : (
+                    <NumInput
+                      value={s.orders ?? 0}
+                      onCommit={(v) => updateIncomeSource(s.id, { orders: Number(v) || 0 })}
+                      className="num text-[15px] rounded-lg outline-none px-2 py-1"
+                      style={{ background: "#0F0518", border: "1px solid rgba(255,255,255,0.08)", color: "#F5F3F7", width: "100%" }}
+                    />
+                  )}
+                </div>
+              </div>
+
+              {s.auto && (
+                <p className="text-[11px] mt-2" style={{ color: "#635a75" }}>
+                  Считается автоматически из оплаченных проектов
+                </p>
+              )}
+
+              <div className="flex items-center gap-2 mt-3">
+                <button
+                  onClick={() => updateIncomeSource(s.id, { status: inactive ? "active" : "inactive" })}
+                  className="text-[12px] px-3 py-1.5 rounded-lg"
+                  style={{
+                    background: inactive ? "rgba(255,255,255,0.06)" : "rgba(61,154,92,0.15)",
+                    color: inactive ? "#8A8296" : "#3D9A5C",
+                  }}
+                >
+                  {inactive ? "Inactive" : "Active"}
+                </button>
+                {s.tab && onGoTab && (
+                  <button
+                    onClick={() => onGoTab(s.tab)}
+                    className="text-[12px] px-3 py-1.5 rounded-lg"
+                    style={{ background: "rgba(255,255,255,0.06)", color: "#9146FF" }}
+                  >
+                    Открыть раздел →
+                  </button>
+                )}
+              </div>
+            </Card>
+          );
+        })}
+
+        {enriched.length === 0 && (
+          <EmptyState icon="$" title="Нет источников" hint="Добавь направления, из которых приходят деньги." />
+        )}
+      </div>
+    </div>
+  );
+}
+
+/* ============================================================
    ДОХОДЫ — заработок по проектам, разбивка, динамика
    ============================================================ */
-function Finances() {
+function Finances({ onGoTab }) {
   const { projects } = useStore();
   const [period, setPeriod] = useState("all");
 
@@ -5398,6 +5675,8 @@ function Finances() {
           </div>
         </Card>
       )}
+
+      <IncomeSources onGoTab={onGoTab} />
 
       {byClient.length === 0 && (
         <EmptyState icon="💰" title="Пока нет доходов" hint={period === "all" ? "Отметь проекты как оплаченные во вкладке Клиенты." : "За этот период нет оплат. Переключи период или отметь оплату."} />
@@ -6664,7 +6943,7 @@ function BoneOSInner() {
         {tab === "goals" && <Goals />}
         {tab === "journal" && <GoalsReflection />}
         {tab === "inspiration" && <InspirationBank />}
-        {tab === "finances" && <Finances />}
+        {tab === "finances" && <Finances onGoTab={setTab} />}
         {tab === "resources" && <Resources />}
         {tab === "upgrades" && <Upgrades />}
         {tab === "guide" && <Guide />}
