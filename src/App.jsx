@@ -23,6 +23,26 @@ const CONFIG = {
   shortPlatforms: ["TikTok", "YouTube", "Instagram"],
   // Форматы контента — у шортсов и длинных роликов разная логика и цели
   // Типы источников дохода. tab — куда ведёт кнопка «Открыть»
+  // Bonepacks
+  packStatuses: [
+    { id: "idea", label: "Идея", color: "#8A8296" },
+    { id: "dev", label: "In Development", color: "#D9A03B" },
+    { id: "ready", label: "Готов", color: "#6E9CD9" },
+    { id: "live", label: "В продаже", color: "#3D9A5C" },
+  ],
+  packStages: ["Pre-launch", "Launch", "Post-launch", "Scaling"],
+  feedbackTypes: [
+    { id: "request", label: "Запрос", color: "#9146FF" },
+    { id: "review", label: "Отзыв", color: "#3D9A5C" },
+    { id: "problem", label: "Проблема", color: "#D96E6E" },
+    { id: "idea", label: "Идея", color: "#D9A03B" },
+  ],
+  roadmapColumns: [
+    { id: "now", label: "Сейчас", color: "#3D9A5C" },
+    { id: "next", label: "Дальше", color: "#D9A03B" },
+    { id: "later", label: "Потом", color: "#8A8296" },
+  ],
+
   incomeTypes: [
     { id: "products", label: "Цифровые продукты", color: "#9146FF" },
     { id: "clients", label: "Клиентская работа", color: "#3D9A5C" },
@@ -488,6 +508,45 @@ const seedInspiration = [
   { id: "insp3", title: "Grand reveal — angel sounds", tags: ["comp", "sound"], link: "https://youtu.be/V0?t=928", note: "" },
 ];
 
+const seedPacks = [
+  {
+    id: "pk1",
+    name: "Bone Sound 01",
+    status: "dev",
+    price: 15,
+    goalSold: 100,
+    sold: 0,
+    revenue: 0,
+    releaseDate: "",
+    version: "1.0",
+    note: "Первый звуковой пак",
+    categories: ["Deep", "Hits", "Impacts", "Whooshes", "Risers", "Transitions", "Textures", "Cinematic"],
+    checklist: [
+      { text: "Собрать и почистить звуки", done: false },
+      { text: "Разложить по категориям", done: false },
+      { text: "Обложка и превью", done: false },
+      { text: "Страница продукта", done: false },
+      { text: "Тест покупки", done: false },
+      { text: "Оффер для waitlist −30%", done: false },
+    ],
+  },
+];
+
+const seedRoadmap = [
+  { id: "rm1", column: "now", text: "Bone Sound 01" },
+  { id: "rm2", column: "now", text: "Сайт" },
+  { id: "rm3", column: "now", text: "Первый запуск" },
+  { id: "rm4", column: "next", text: "Bone Motion 01" },
+  { id: "rm5", column: "next", text: "Sound + Motion Bundle" },
+  { id: "rm6", column: "next", text: "Email-система" },
+  { id: "rm7", column: "later", text: "Bone Sound 02" },
+  { id: "rm8", column: "later", text: "LUTs" },
+  { id: "rm9", column: "later", text: "Textures" },
+  { id: "rm10", column: "later", text: "Presets" },
+  { id: "rm11", column: "later", text: "Account" },
+  { id: "rm12", column: "later", text: "Affiliate Program" },
+];
+
 const seedIncomeSources = [
   { id: "src1", name: "Bonepacks", type: "products", status: "active", monthly: 0, total: 0, orders: 0, note: "Цифровые продукты для видеомонтажёров", tab: "" },
   { id: "src2", name: "Editing / Client Work", type: "clients", status: "active", monthly: 0, total: 0, orders: 0, note: "Заказы на видеомонтаж", tab: "projects" },
@@ -563,6 +622,11 @@ function StoreProvider({ children }) {
   const [goals, setGoals] = useState([]);
   // Источники дохода: откуда приходят деньги и сколько каждый приносит
   const [incomeSources, setIncomeSources] = useState([]);
+  // Bonepacks: продукты, метрики проекта и roadmap
+  const [packs, setPacks] = useState([]);
+  const [packsMeta, setPacksMeta] = useState({ waitlist: 0, waitlistGoal: 50, customers: 0, customersGoal: 25, revenueGoal: 300, stage: "Pre-launch", focus: "" });
+  const [packsRoadmap, setPacksRoadmap] = useState([]);
+  const [packsFeedback, setPacksFeedback] = useState([]);
   // Свои категории, которые пользователь добавляет к базовым.
   // Ключи: resourceTypes, niches, tgTags — по каждому свой список строк.
   const [customCategories, setCustomCategories] = useState({});
@@ -603,6 +667,10 @@ function StoreProvider({ children }) {
     contentGoals: [contentGoals, setContentGoals],
     goals: [goals, setGoals],
     incomeSources: [incomeSources, setIncomeSources],
+    packs: [packs, setPacks],
+    packsMeta: [packsMeta, setPacksMeta],
+    packsRoadmap: [packsRoadmap, setPacksRoadmap],
+    packsFeedback: [packsFeedback, setPacksFeedback],
     customCategories: [customCategories, setCustomCategories],
     pillarOverrides: [pillarOverrides, setPillarOverrides],
     weeklyTargets: [weeklyTargets, setWeeklyTargets],
@@ -646,6 +714,10 @@ function StoreProvider({ children }) {
     upgrades: seedUpgrades,
     goals: seedGoals,
     incomeSources: seedIncomeSources,
+    packs: seedPacks,
+    packsRoadmap: seedRoadmap,
+    packsFeedback: [],
+    packsMeta: { waitlist: 12, waitlistGoal: 50, customers: 0, customersGoal: 25, revenueGoal: 300, stage: "Pre-launch", focus: "Bone Sound 01" },
     customCategories: {},
     pillarOverrides: {},
   };
@@ -702,7 +774,7 @@ function StoreProvider({ children }) {
     return () => clearTimeout(saveTimer.current);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [content, audience, tgPosts, projects, ideas, reflections, trends,
-      insights, retention, outreach, inspiration, resources, upgrades, audienceGoals, contentGoals, goals, incomeSources, customCategories, pillarOverrides, weeklyTargets, weeklyManual, customWeeklyGoals, isLoaded]);
+      insights, retention, outreach, inspiration, resources, upgrades, audienceGoals, contentGoals, goals, incomeSources, packs, packsMeta, packsRoadmap, packsFeedback, customCategories, pillarOverrides, weeklyTargets, weeklyManual, customWeeklyGoals, isLoaded]);
 
   const reconnectStorage = async () => {
     const ok = await retryCloud();
@@ -975,6 +1047,43 @@ function StoreProvider({ children }) {
   const removeCategory = (kind, name) =>
     setCustomCategories((prev) => ({ ...prev, [kind]: (prev[kind] || []).filter((c) => c !== name) }));
 
+  /* ---- Bonepacks ---- */
+  const addPack = (pack) =>
+    setPacks((prev) => [...prev, {
+      id: `pk${Date.now()}`,
+      status: "In Development",
+      price: 0,
+      goalSold: 100,
+      sold: 0,
+      revenue: 0,
+      releaseDate: "",
+      version: "1.0",
+      categories: [],
+      checklist: [],
+      note: "",
+      ...pack,
+    }]);
+  const updatePack = (id, patch) =>
+    setPacks((prev) => prev.map((p) => (p.id === id ? { ...p, ...patch } : p)));
+  const removePack = (id) =>
+    setPacks((prev) => prev.filter((p) => p.id !== id));
+  const setPacksMetaField = (key, value) =>
+    setPacksMeta((prev) => ({ ...prev, [key]: value }));
+
+  const addRoadmapItem = (item) =>
+    setPacksRoadmap((prev) => [...prev, { id: `rm${Date.now()}`, column: "now", ...item }]);
+  const updateRoadmapItem = (id, patch) =>
+    setPacksRoadmap((prev) => prev.map((r) => (r.id === id ? { ...r, ...patch } : r)));
+  const removeRoadmapItem = (id) =>
+    setPacksRoadmap((prev) => prev.filter((r) => r.id !== id));
+
+  const addFeedback = (item) =>
+    setPacksFeedback((prev) => [{ id: `fb${Date.now()}`, date: new Date().toISOString().slice(0, 10), type: "request", ...item }, ...prev]);
+  const updateFeedback = (id, patch) =>
+    setPacksFeedback((prev) => prev.map((f) => (f.id === id ? { ...f, ...patch } : f)));
+  const removeFeedback = (id) =>
+    setPacksFeedback((prev) => prev.filter((f) => f.id !== id));
+
   const addIncomeSource = (src) =>
     setIncomeSources((prev) => [...prev, {
       id: `src${Date.now()}`,
@@ -1054,6 +1163,10 @@ function StoreProvider({ children }) {
     contentGoals, setContentGoal,
     goals, addGoal, updateGoal, removeGoal,
     incomeSources, addIncomeSource, updateIncomeSource, removeIncomeSource,
+    packs, addPack, updatePack, removePack,
+    packsMeta, setPacksMetaField,
+    packsRoadmap, addRoadmapItem, updateRoadmapItem, removeRoadmapItem,
+    packsFeedback, addFeedback, updateFeedback, removeFeedback,
     customCategories, addCategory, removeCategory,
     pillarOverrides, setPillarOverride,
     weeklyTargets, setWeeklyTarget,
@@ -5255,6 +5368,636 @@ function GoalsReflection() {
    FINANCES — доходы (из проектов) + расходы + прибыль
    ============================================================ */
 /* ============================================================
+   BONEPACKS — бизнес цифровых продуктов
+   ============================================================ */
+function Bonepacks() {
+  const {
+    packs, addPack, updatePack, removePack,
+    packsMeta, setPacksMetaField,
+    packsRoadmap, addRoadmapItem, updateRoadmapItem, removeRoadmapItem,
+    packsFeedback, addFeedback, removeFeedback,
+  } = useStore();
+  const [sub, setSub] = useState("overview");
+
+  const totalRevenue = packs.reduce((s, p) => s + (Number(p.revenue) || 0), 0);
+  const totalSold = packs.reduce((s, p) => s + (Number(p.sold) || 0), 0);
+  const livePacks = packs.filter((p) => p.status === "live").length;
+
+  const subs = [
+    { id: "overview", label: "Обзор" },
+    { id: "products", label: `Продукты${packs.length ? ` (${packs.length})` : ""}` },
+    { id: "sales", label: "Продажи" },
+    { id: "feedback", label: `Фидбек${packsFeedback.length ? ` (${packsFeedback.length})` : ""}` },
+    { id: "roadmap", label: "Roadmap" },
+  ];
+
+  return (
+    <div className="flex flex-col gap-4 pb-24">
+      <div className="px-1">
+        <h1 style={{ color: "#F5F3F7" }}>Bonepacks</h1>
+        <p className="text-[14px] mt-0.5" style={{ color: "#8A8296" }}>
+          Цифровые продукты для видеомонтажёров
+        </p>
+      </div>
+
+      {/* Подвкладки */}
+      <div className="flex gap-1.5 px-1 overflow-x-auto tabs-scroll">
+        {subs.map((t) => (
+          <button
+            key={t.id}
+            onClick={() => setSub(t.id)}
+            className="text-[13px] px-3.5 py-1.5 rounded-full whitespace-nowrap"
+            style={{
+              background: sub === t.id ? "#9146FF" : "rgba(255,255,255,0.06)",
+              color: sub === t.id ? "#fff" : "#8A8296",
+              fontWeight: sub === t.id ? 600 : 500,
+            }}
+          >
+            {t.label}
+          </button>
+        ))}
+      </div>
+
+      {sub === "overview" && (
+        <PacksOverview
+          meta={packsMeta}
+          setMetaField={setPacksMetaField}
+          totalRevenue={totalRevenue}
+          packs={packs}
+          onGoSub={setSub}
+        />
+      )}
+
+      {sub === "products" && (
+        <PacksProducts packs={packs} addPack={addPack} updatePack={updatePack} removePack={removePack} />
+      )}
+
+      {sub === "sales" && (
+        <PacksSales packs={packs} totalRevenue={totalRevenue} totalSold={totalSold} meta={packsMeta} />
+      )}
+
+      {sub === "feedback" && (
+        <PacksFeedback items={packsFeedback} addFeedback={addFeedback} removeFeedback={removeFeedback} />
+      )}
+
+      {sub === "roadmap" && (
+        <PacksRoadmap
+          items={packsRoadmap}
+          addItem={addRoadmapItem}
+          updateItem={updateRoadmapItem}
+          removeItem={removeRoadmapItem}
+        />
+      )}
+    </div>
+  );
+}
+
+/* Обзор: ключевые цифры проекта */
+function PacksOverview({ meta, setMetaField, totalRevenue, packs, onGoSub }) {
+  const stats = [
+    { key: "waitlist", goalKey: "waitlistGoal", label: "Waitlist", color: "#9146FF" },
+    { key: "customers", goalKey: "customersGoal", label: "Клиентов", color: "#3D9A5C" },
+  ];
+  const revenueGoal = Number(meta.revenueGoal) || 0;
+  const revPct = revenueGoal ? Math.min(100, Math.round((totalRevenue / revenueGoal) * 100)) : 0;
+  const readyPacks = packs.filter((p) => p.status === "live" || p.status === "ready").length;
+
+  return (
+    <div className="flex flex-col gap-3">
+      {/* Стадия и фокус */}
+      <Card className="p-4 mx-1">
+        <div className="flex items-center justify-between mb-3">
+          <span className="text-[12px]" style={{ color: "#8A8296" }}>Стадия проекта</span>
+          <select
+            value={meta.stage}
+            onChange={(e) => setMetaField("stage", e.target.value)}
+            className="text-[12px] rounded-full px-3 py-1 outline-none"
+            style={{ background: "#9146FF22", color: "#B07FE8", border: "none", fontWeight: 600 }}
+          >
+            {CONFIG.packStages.map((st) => <option key={st}>{st}</option>)}
+          </select>
+        </div>
+        <div className="flex flex-col gap-1">
+          <span className="text-[11px]" style={{ color: "#635a75", letterSpacing: "0.06em" }}>СЕЙЧАС В ФОКУСЕ</span>
+          <EditableTitle
+            value={meta.focus || ""}
+            onSave={(v) => setMetaField("focus", v)}
+            placeholder="+ над чем работаешь"
+            className="text-[16px] font-semibold"
+            style={{ color: "#F5F3F7" }}
+          />
+        </div>
+      </Card>
+
+      {/* Метрики */}
+      <div className="grid grid-cols-2 gap-2 px-1">
+        {stats.map((s) => {
+          const val = Number(meta[s.key]) || 0;
+          const goal = Number(meta[s.goalKey]) || 0;
+          const pct = goal ? Math.min(100, Math.round((val / goal) * 100)) : 0;
+          return (
+            <Card key={s.key} className="p-4">
+              <div className="text-[12px] mb-2" style={{ color: "#8A8296" }}>{s.label}</div>
+              <div className="flex items-baseline gap-1.5 mb-2">
+                <NumInput
+                  value={val}
+                  onCommit={(v) => setMetaField(s.key, Number(v) || 0)}
+                  className="num text-[22px] rounded-lg outline-none px-1"
+                  style={{ background: "transparent", border: "none", color: s.color, width: "56px" }}
+                />
+                <span className="num text-[13px]" style={{ color: "#6B6478" }}>/ {goal}</span>
+              </div>
+              <div className="w-full rounded-full overflow-hidden" style={{ height: "5px", background: "rgba(255,255,255,0.06)" }}>
+                <div className="h-full rounded-full" style={{ width: `${pct}%`, background: s.color }} />
+              </div>
+            </Card>
+          );
+        })}
+
+        <Card className="p-4">
+          <div className="text-[12px] mb-2" style={{ color: "#8A8296" }}>Revenue</div>
+          <div className="flex items-baseline gap-1.5 mb-2">
+            <span className="num text-[22px]" style={{ color: "#3D9A5C" }}>${totalRevenue}</span>
+            <span className="num text-[13px]" style={{ color: "#6B6478" }}>/ ${revenueGoal}</span>
+          </div>
+          <div className="w-full rounded-full overflow-hidden" style={{ height: "5px", background: "rgba(255,255,255,0.06)" }}>
+            <div className="h-full rounded-full" style={{ width: `${revPct}%`, background: "#3D9A5C" }} />
+          </div>
+        </Card>
+
+        <Card className="p-4">
+          <div className="text-[12px] mb-2" style={{ color: "#8A8296" }}>Продуктов готово</div>
+          <div className="num text-[22px]" style={{ color: "#F5F3F7" }}>{readyPacks} <span className="text-[13px]" style={{ color: "#6B6478" }}>/ {packs.length}</span></div>
+        </Card>
+      </div>
+
+      {/* Что дальше — из чек-листа активного продукта */}
+      {(() => {
+        const active = packs.find((p) => p.status === "dev") || packs[0];
+        if (!active) return null;
+        const next = (active.checklist || []).filter((c) => !c.done).slice(0, 3);
+        if (next.length === 0) return null;
+        return (
+          <Card className="p-4 mx-1">
+            <div className="flex items-center justify-between mb-3">
+              <span className="text-[15px] font-semibold" style={{ color: "#F5F3F7" }}>Что дальше</span>
+              <button onClick={() => onGoSub("products")} className="text-[12px]" style={{ color: "#9146FF" }}>Продукт →</button>
+            </div>
+            <div className="flex flex-col gap-2">
+              {next.map((c, i) => (
+                <div key={i} className="flex items-center gap-2.5">
+                  <span className="rounded-md flex-shrink-0" style={{ width: "6px", height: "6px", background: "#9146FF" }} />
+                  <span className="text-[13px]" style={{ color: "#C9C2D6" }}>{c.text}</span>
+                </div>
+              ))}
+            </div>
+          </Card>
+        );
+      })()}
+    </div>
+  );
+}
+
+/* Продукты */
+function PacksProducts({ packs, addPack, updatePack, removePack }) {
+  const [showForm, setShowForm] = useState(false);
+  const [name, setName] = useState("");
+  const [expanded, setExpanded] = useState(null);
+
+  const statusById = (id) => CONFIG.packStatuses.find((s) => s.id === id) || CONFIG.packStatuses[0];
+
+  return (
+    <div className="flex flex-col gap-3">
+      <div className="px-1">
+        <button
+          onClick={() => setShowForm((s) => !s)}
+          className="text-[13px] px-3.5 py-2 rounded-full font-semibold"
+          style={{ background: "#9146FF", color: "#fff" }}
+        >
+          {showForm ? "Закрыть" : "+ Продукт"}
+        </button>
+      </div>
+
+      {showForm && (
+        <Card className="p-4 mx-1 flex flex-col gap-3">
+          <input
+            autoFocus
+            placeholder="Название продукта"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            className="px-4 py-3 rounded-2xl text-[15px] outline-none"
+            style={{ background: "#0F0518", border: "1px solid rgba(255,255,255,0.08)", color: "#F5F3F7" }}
+          />
+          <button
+            onClick={() => { if (name.trim()) { addPack({ name: name.trim() }); setName(""); setShowForm(false); } }}
+            className="text-[15px] px-4 py-3 rounded-2xl font-semibold"
+            style={{ background: "#3D9A5C", color: "#fff" }}
+          >
+            Создать
+          </button>
+        </Card>
+      )}
+
+      {packs.map((p) => {
+        const st = statusById(p.status);
+        const isOpen = expanded === p.id;
+        const done = (p.checklist || []).filter((c) => c.done).length;
+        const total = (p.checklist || []).length;
+        const pct = total ? Math.round((done / total) * 100) : 0;
+        const soldPct = p.goalSold ? Math.min(100, Math.round((p.sold / p.goalSold) * 100)) : 0;
+
+        return (
+          <Card key={p.id} className="p-4 mx-1">
+            <div className="flex justify-between items-start gap-2">
+              <div className="flex flex-col gap-1.5 flex-1 min-w-0">
+                <EditableTitle
+                  value={p.name}
+                  onSave={(v) => updatePack(p.id, { name: v })}
+                  className="text-[17px] font-semibold"
+                  style={{ color: "#F5F3F7" }}
+                />
+                <div className="flex items-center gap-2 flex-wrap">
+                  <select
+                    value={p.status}
+                    onChange={(e) => updatePack(p.id, { status: e.target.value })}
+                    className="text-[11px] rounded-full px-2.5 py-0.5 outline-none"
+                    style={{ background: `${st.color}22`, color: st.color, border: "none", fontWeight: 600 }}
+                  >
+                    {CONFIG.packStatuses.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
+                  </select>
+                  <div className="flex items-center gap-1">
+                    <span className="text-[12px]" style={{ color: "#6B6478" }}>$</span>
+                    <NumInput
+                      value={p.price ?? 0}
+                      onCommit={(v) => updatePack(p.id, { price: Number(v) || 0 })}
+                      className="num text-[13px] rounded-lg outline-none px-1.5 py-0.5"
+                      style={{ background: "#0F0518", border: "1px solid rgba(255,255,255,0.08)", color: "#F5F3F7", width: "52px" }}
+                    />
+                  </div>
+                  <input
+                    type="date"
+                    value={p.releaseDate || ""}
+                    onChange={(e) => updatePack(p.id, { releaseDate: e.target.value })}
+                    className="num text-[11px] rounded-lg px-2 py-0.5 outline-none"
+                    style={{ background: "transparent", border: "1px solid rgba(255,255,255,0.06)", color: "#6B6478" }}
+                  />
+                </div>
+              </div>
+              <DeleteButton onDelete={() => removePack(p.id)} itemName="этот продукт" />
+            </div>
+
+            {/* Готовность и продажи */}
+            <div className="grid grid-cols-2 gap-3 mt-3">
+              <div>
+                <div className="flex justify-between text-[11px] mb-1">
+                  <span style={{ color: "#8A8296" }}>Готовность</span>
+                  <span className="num" style={{ color: "#9146FF" }}>{pct}%</span>
+                </div>
+                <div className="w-full rounded-full overflow-hidden" style={{ height: "5px", background: "rgba(255,255,255,0.06)" }}>
+                  <div className="h-full rounded-full" style={{ width: `${pct}%`, background: "#9146FF" }} />
+                </div>
+              </div>
+              <div>
+                <div className="flex justify-between text-[11px] mb-1">
+                  <span style={{ color: "#8A8296" }}>Продано</span>
+                  <span className="num" style={{ color: "#3D9A5C" }}>{p.sold} / {p.goalSold}</span>
+                </div>
+                <div className="w-full rounded-full overflow-hidden" style={{ height: "5px", background: "rgba(255,255,255,0.06)" }}>
+                  <div className="h-full rounded-full" style={{ width: `${soldPct}%`, background: "#3D9A5C" }} />
+                </div>
+              </div>
+            </div>
+
+            <button
+              onClick={() => setExpanded(isOpen ? null : p.id)}
+              className="text-[12px] mt-3"
+              style={{ color: "#9146FF" }}
+            >
+              {isOpen ? "Свернуть" : "Подробнее"}
+            </button>
+
+            {isOpen && (
+              <div className="flex flex-col gap-4 mt-3" style={{ animation: "slideUp 0.2s ease" }}>
+                {/* Чек-лист */}
+                <div>
+                  <div className="text-[12px] mb-2" style={{ color: "#8A8296" }}>Чек-лист запуска</div>
+                  <div className="flex flex-col gap-1.5">
+                    {(p.checklist || []).map((c, i) => (
+                      <button
+                        key={i}
+                        onClick={() => updatePack(p.id, {
+                          checklist: p.checklist.map((x, j) => (j === i ? { ...x, done: !x.done } : x)),
+                        })}
+                        className="flex items-center gap-2.5 text-left"
+                      >
+                        <span
+                          className="rounded-md flex items-center justify-center flex-shrink-0 text-[10px]"
+                          style={{
+                            width: "18px", height: "18px",
+                            background: c.done ? "#3D9A5C" : "transparent",
+                            border: `1.5px solid ${c.done ? "#3D9A5C" : "#4A4358"}`,
+                            color: "#fff",
+                          }}
+                        >{c.done ? "✓" : ""}</span>
+                        <span className="text-[13px]" style={{ color: c.done ? "#4A4358" : "#C9C2D6", textDecoration: c.done ? "line-through" : "none" }}>
+                          {c.text}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                  <ChecklistAdd onAdd={(text) => updatePack(p.id, { checklist: [...(p.checklist || []), { text, done: false }] })} />
+                </div>
+
+                {/* Категории */}
+                <div>
+                  <div className="text-[12px] mb-2" style={{ color: "#8A8296" }}>Что внутри</div>
+                  <div className="flex gap-1.5 flex-wrap">
+                    {(p.categories || []).map((c, i) => (
+                      <span key={i} className="flex items-center gap-1.5 text-[12px] px-2.5 py-1 rounded-full" style={{ background: "rgba(255,255,255,0.06)", color: "#C9C2D6" }}>
+                        {c}
+                        <button
+                          onClick={() => updatePack(p.id, { categories: p.categories.filter((_, j) => j !== i) })}
+                          style={{ color: "#6B6478" }}
+                        >✕</button>
+                      </span>
+                    ))}
+                  </div>
+                  <ChecklistAdd
+                    placeholder="+ категория"
+                    onAdd={(text) => updatePack(p.id, { categories: [...(p.categories || []), text] })}
+                  />
+                </div>
+
+                {/* Продажи и версия */}
+                <div className="grid grid-cols-3 gap-2">
+                  <div className="flex flex-col gap-1">
+                    <span className="text-[10px]" style={{ color: "#635a75" }}>ПРОДАНО</span>
+                    <NumInput
+                      value={p.sold ?? 0}
+                      onCommit={(v) => updatePack(p.id, { sold: Number(v) || 0, revenue: (Number(v) || 0) * (Number(p.price) || 0) })}
+                      className="num text-[14px] rounded-lg outline-none px-2 py-1.5"
+                      style={{ background: "#0F0518", border: "1px solid rgba(255,255,255,0.08)", color: "#F5F3F7" }}
+                    />
+                  </div>
+                  <div className="flex flex-col gap-1">
+                    <span className="text-[10px]" style={{ color: "#635a75" }}>ЦЕЛЬ</span>
+                    <NumInput
+                      value={p.goalSold ?? 0}
+                      onCommit={(v) => updatePack(p.id, { goalSold: Number(v) || 0 })}
+                      className="num text-[14px] rounded-lg outline-none px-2 py-1.5"
+                      style={{ background: "#0F0518", border: "1px solid rgba(255,255,255,0.08)", color: "#F5F3F7" }}
+                    />
+                  </div>
+                  <div className="flex flex-col gap-1">
+                    <span className="text-[10px]" style={{ color: "#635a75" }}>ВЕРСИЯ</span>
+                    <EditableTitle
+                      value={p.version || "1.0"}
+                      onSave={(v) => updatePack(p.id, { version: v })}
+                      className="num text-[14px]"
+                      style={{ color: "#F5F3F7" }}
+                    />
+                  </div>
+                </div>
+
+                <div className="flex flex-col gap-1">
+                  <span className="text-[10px]" style={{ color: "#635a75" }}>ЗАМЕТКА / ОФФЕР</span>
+                  <ResourceNote value={p.note || ""} onSave={(v) => updatePack(p.id, { note: v })} />
+                </div>
+              </div>
+            )}
+          </Card>
+        );
+      })}
+
+      {packs.length === 0 && (
+        <EmptyState icon="📦" title="Нет продуктов" hint="Добавь первый продукт — распишешь его по шагам." />
+      )}
+    </div>
+  );
+}
+
+/* Поле быстрого добавления в список */
+function ChecklistAdd({ onAdd, placeholder = "+ пункт" }) {
+  const [text, setText] = useState("");
+  const submit = () => {
+    if (!text.trim()) return;
+    onAdd(text.trim());
+    setText("");
+  };
+  return (
+    <div className="flex gap-2 mt-2">
+      <input
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+        onKeyDown={(e) => { if (e.key === "Enter") submit(); }}
+        placeholder={placeholder}
+        className="flex-1 px-3 py-2 rounded-lg text-[13px] outline-none"
+        style={{ background: "#0F0518", border: "1px solid rgba(255,255,255,0.06)", color: "#F5F3F7" }}
+      />
+      <button onClick={submit} className="px-3 rounded-lg text-[13px]" style={{ background: "rgba(145,70,255,0.15)", color: "#9146FF" }}>+</button>
+    </div>
+  );
+}
+
+/* Продажи */
+function PacksSales({ packs, totalRevenue, totalSold, meta }) {
+  const customers = Number(meta.customers) || 0;
+  const aov = totalSold ? Math.round(totalRevenue / totalSold) : 0;
+  const waitlist = Number(meta.waitlist) || 0;
+  const conversion = waitlist ? Math.round((customers / waitlist) * 100) : 0;
+  const maxRev = Math.max(...packs.map((p) => Number(p.revenue) || 0), 1);
+
+  return (
+    <div className="flex flex-col gap-3">
+      <Card className="p-5 mx-1 text-center">
+        <div className="text-[10px] mb-1.5" style={{ color: "#635a75", letterSpacing: "0.1em" }}>REVENUE</div>
+        <div className="num" style={{ fontSize: "34px", color: "#3D9A5C", lineHeight: 1 }}>${totalRevenue.toLocaleString()}</div>
+      </Card>
+
+      <div className="grid grid-cols-2 gap-2 px-1">
+        {[
+          { label: "Продано", value: totalSold, color: "#F5F3F7" },
+          { label: "Клиентов", value: customers, color: "#F5F3F7" },
+          { label: "Средний чек", value: `$${aov}`, color: "#9146FF" },
+          { label: "Конверсия", value: `${conversion}%`, color: "#D9A03B" },
+        ].map((s) => (
+          <Card key={s.label} className="p-4">
+            <div className="num text-[22px]" style={{ color: s.color, lineHeight: 1 }}>{s.value}</div>
+            <div className="text-[12px] mt-1.5" style={{ color: "#8A8296" }}>{s.label}</div>
+          </Card>
+        ))}
+      </div>
+
+      {packs.some((p) => p.revenue > 0) && (
+        <Card className="p-4 mx-1">
+          <div className="text-[13px] font-medium mb-3" style={{ color: "#F5F3F7" }}>По продуктам</div>
+          <div className="flex flex-col gap-2.5">
+            {packs.filter((p) => p.revenue > 0).sort((a, b) => b.revenue - a.revenue).map((p) => (
+              <div key={p.id} className="flex flex-col gap-1">
+                <div className="flex justify-between text-[13px]">
+                  <span style={{ color: "#C9C2D6" }}>{p.name} <span style={{ color: "#4A4358" }}>({p.sold})</span></span>
+                  <span className="num" style={{ color: "#3D9A5C" }}>${p.revenue}</span>
+                </div>
+                <div className="w-full rounded-full overflow-hidden" style={{ height: "5px", background: "rgba(255,255,255,0.06)" }}>
+                  <div className="h-full rounded-full" style={{ width: `${(p.revenue / maxRev) * 100}%`, background: "#3D9A5C" }} />
+                </div>
+              </div>
+            ))}
+          </div>
+        </Card>
+      )}
+
+      {totalRevenue === 0 && (
+        <EmptyState icon="$" title="Продаж пока нет" hint="Впиши продажи в карточке продукта — revenue посчитается сам." />
+      )}
+    </div>
+  );
+}
+
+/* Фидбек */
+function PacksFeedback({ items, addFeedback, removeFeedback }) {
+  const [showForm, setShowForm] = useState(false);
+  const [form, setForm] = useState({ text: "", type: "request", from: "" });
+
+  const typeById = (id) => CONFIG.feedbackTypes.find((t) => t.id === id) || CONFIG.feedbackTypes[0];
+
+  return (
+    <div className="flex flex-col gap-3">
+      <div className="px-1">
+        <button
+          onClick={() => setShowForm((s) => !s)}
+          className="text-[13px] px-3.5 py-2 rounded-full font-semibold"
+          style={{ background: "#9146FF", color: "#fff" }}
+        >
+          {showForm ? "Закрыть" : "+ Запись"}
+        </button>
+      </div>
+
+      {showForm && (
+        <Card className="p-4 mx-1 flex flex-col gap-3">
+          <textarea
+            autoFocus
+            placeholder="Что написали — запрос, отзыв, проблема"
+            value={form.text}
+            onChange={(e) => setForm({ ...form, text: e.target.value })}
+            rows={3}
+            className="px-4 py-3 rounded-2xl text-[15px] outline-none resize-none"
+            style={{ background: "#0F0518", border: "1px solid rgba(255,255,255,0.08)", color: "#F5F3F7" }}
+          />
+          <div className="flex gap-1.5 flex-wrap">
+            {CONFIG.feedbackTypes.map((t) => {
+              const on = form.type === t.id;
+              return (
+                <button
+                  key={t.id}
+                  onClick={() => setForm({ ...form, type: t.id })}
+                  className="text-[12px] px-3 py-1.5 rounded-full"
+                  style={{
+                    background: on ? t.color : "#0F0518",
+                    color: on ? "#fff" : "#8A8296",
+                    border: `1px solid ${on ? t.color : "rgba(255,255,255,0.08)"}`,
+                  }}
+                >
+                  {t.label}
+                </button>
+              );
+            })}
+          </div>
+          <input
+            placeholder="От кого (необязательно)"
+            value={form.from}
+            onChange={(e) => setForm({ ...form, from: e.target.value })}
+            className="px-4 py-3 rounded-2xl text-[14px] outline-none"
+            style={{ background: "#0F0518", border: "1px solid rgba(255,255,255,0.08)", color: "#F5F3F7" }}
+          />
+          <button
+            onClick={() => {
+              if (!form.text.trim()) return;
+              addFeedback(form);
+              setForm({ text: "", type: "request", from: "" });
+              setShowForm(false);
+            }}
+            className="text-[15px] px-4 py-3 rounded-2xl font-semibold"
+            style={{ background: "#3D9A5C", color: "#fff" }}
+          >
+            Сохранить
+          </button>
+        </Card>
+      )}
+
+      {items.map((f) => {
+        const t = typeById(f.type);
+        return (
+          <Card key={f.id} className="p-4 mx-1">
+            <div className="flex justify-between items-start gap-2">
+              <div className="flex flex-col gap-1.5 flex-1 min-w-0">
+                <p className="text-[14px]" style={{ color: "#F5F3F7", lineHeight: 1.5 }}>{f.text}</p>
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span className="text-[11px] px-2.5 py-0.5 rounded-full" style={{ background: `${t.color}22`, color: t.color, fontWeight: 600 }}>
+                    {t.label}
+                  </span>
+                  {f.from && <span className="text-[12px]" style={{ color: "#8A8296" }}>{f.from}</span>}
+                  <span className="num text-[11px]" style={{ color: "#635a75" }}>{f.date}</span>
+                </div>
+              </div>
+              <DeleteButton onDelete={() => removeFeedback(f.id)} itemName="эту запись" />
+            </div>
+          </Card>
+        );
+      })}
+
+      {items.length === 0 && (
+        <EmptyState icon="💬" title="Пока пусто" hint="Запросы, отзывы и жалобы клиентов — всё сюда." />
+      )}
+    </div>
+  );
+}
+
+/* Roadmap — канбан из трёх колонок */
+function PacksRoadmap({ items, addItem, updateItem, removeItem }) {
+  return (
+    <div className="flex flex-col gap-3 px-1">
+      {CONFIG.roadmapColumns.map((col) => {
+        const colItems = items.filter((i) => i.column === col.id);
+        return (
+          <Card key={col.id} className="p-4">
+            <div className="flex items-center gap-2 mb-3">
+              <span className="rounded-full" style={{ width: "8px", height: "8px", background: col.color }} />
+              <span className="text-[14px] font-semibold" style={{ color: "#F5F3F7" }}>{col.label}</span>
+              <span className="num text-[11px]" style={{ color: "#635a75" }}>{colItems.length}</span>
+            </div>
+
+            <div className="flex flex-col gap-1.5">
+              {colItems.map((item) => (
+                <div key={item.id} className="flex items-center gap-2 px-3 py-2 rounded-xl" style={{ background: "#0F0518" }}>
+                  <EditableTitle
+                    value={item.text}
+                    onSave={(v) => updateItem(item.id, { text: v })}
+                    className="text-[13px] flex-1 min-w-0"
+                    style={{ color: "#C9C2D6" }}
+                  />
+                  <select
+                    value={item.column}
+                    onChange={(e) => updateItem(item.id, { column: e.target.value })}
+                    className="text-[11px] rounded-lg px-1.5 py-0.5 outline-none"
+                    style={{ background: "transparent", border: "1px solid rgba(255,255,255,0.06)", color: "#6B6478" }}
+                  >
+                    {CONFIG.roadmapColumns.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
+                  </select>
+                  <DeleteButton onDelete={() => removeItem(item.id)} itemName="этот пункт" />
+                </div>
+              ))}
+            </div>
+
+            <ChecklistAdd placeholder="+ задача" onAdd={(text) => addItem({ text, column: col.id })} />
+          </Card>
+        );
+      })}
+    </div>
+  );
+}
+
+/* ============================================================
    ИСТОЧНИКИ ДОХОДА — откуда приходят деньги и сколько даёт каждое направление
    ============================================================ */
 function IncomeSources({ onGoTab }) {
@@ -6687,6 +7430,7 @@ const TABS = [
 
   { id: "projects", label: "Клиенты", icon: "◆", group: "Бизнес" },
   { id: "finances", label: "Доходы", icon: "$", group: "Бизнес" },
+  { id: "bonepacks", label: "Bonepacks", icon: "📦", group: "Бизнес" },
   { id: "brand", label: "Brand Bank", icon: "🦴", group: "Бизнес" },
 
   { id: "resources", label: "Ресурсы", icon: "🧰", group: "База знаний" },
@@ -6947,6 +7691,7 @@ function BoneOSInner() {
         {tab === "resources" && <Resources />}
         {tab === "upgrades" && <Upgrades />}
         {tab === "guide" && <Guide />}
+        {tab === "bonepacks" && <Bonepacks />}
         {tab === "brand" && <BrandBank />}
       </div>
 
