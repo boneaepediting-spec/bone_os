@@ -1675,260 +1675,113 @@ function ContentAnalytics({ pillarCounts, content }) {
 }
 
 function Dashboard({ onGoTab }) {
-  const { content, projects, audience, audienceGoals, goals, outreach, pillarOverrides } = useStore();
-  const latestAudience = [...audience].sort((a, b) => new Date(a.date) - new Date(b.date)).slice(-1)[0] || { tt: 0, tg: 0, yt: 0, ig: 0 };
-  const published = content.filter((c) => c.status === "Опубликовано").length;
-  const daysLeft = daysUntil(CONFIG.brand.deadline);
+  const { content } = useStore();
 
-  const pillarCounts = useMemo(() => {
-    const total = content.length || 1;
-    return CONFIG.pillars.map((p) => {
-      const ov = pillarOverrides[p.id] || {};
-      const count = content.filter((c) => c.pillarId === p.id).length;
-      return { ...p, ...ov, actual: Math.round((count / total) * 100), count };
+  const drafts = content
+    .filter((item) => item.status !== "Опубликовано")
+    .sort((a, b) => {
+      const aHasDate = Boolean(a.date);
+      const bHasDate = Boolean(b.date);
+      if (aHasDate !== bHasDate) return aHasDate ? -1 : 1;
+      return String(a.date || "").localeCompare(String(b.date || ""));
     });
-  }, [content, pillarOverrides]);
+  const nextItem = drafts[0];
+  const ideaCount = content.filter((item) => item.status === "Идея").length;
+  const inProgressCount = content.filter((item) => ["Сценарий", "Съёмка", "Монтаж"].includes(item.status)).length;
 
-  const todayFocus = content
-    .filter((c) => c.status !== "Опубликовано")
-    .sort((a, b) => new Date(a.date) - new Date(b.date))
-    .slice(0, 3);
+  const nextAction = nextItem
+    ? nextItem.status === "Идея"
+      ? "Открой идею и набросай хук — без обязательства снимать сегодня."
+      : nextItem.status === "Сценарий"
+        ? "Доведи один небольшой блок сценария. Этого достаточно на сегодня."
+        : nextItem.status === "Съёмка"
+          ? "Сними один черновой дубль. Публиковать его не обязательно."
+          : "Открой монтаж на 15 минут и сделай только следующий фрагмент."
+    : "Запиши одну мысль, которую тебе самому было бы интересно раскрыть.";
 
   return (
     <div className="flex flex-col gap-5 pb-24">
       <div className="px-1 flex items-center gap-3">
         <BoneIcon size={34} color="#9146FF" />
         <div>
-          <h1 style={{ color: "#F0EEF5" }}>{CONFIG.brand.name}</h1>
+          <h1 style={{ color: "#F0EEF5" }}>Сегодня</h1>
           <p className="text-sm mt-0.5" style={{ color: "#9B93AB" }}>
-            {CONFIG.brand.seasonGoal} · <span className="num" style={{ color: "#9146FF" }}>{daysLeft} дней</span> до 31 авг
+            Возвращайся в своём темпе. Один маленький шаг уже считается.
           </p>
         </div>
       </div>
 
-      {/* Метрики роста — живые данные */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-3 px-1">
-        {[
-          { key: "tg", label: "Telegram", color: "#9146FF" },
-          { key: "ig", label: "Instagram", color: "#5FA86E" },
-          { key: "tt", label: "TikTok", color: "#6E9CD9" },
-          { key: "yt", label: "YouTube", color: "#B07FD9" },
-        ].map((p) => {
-          const val = Number(latestAudience[p.key]) || 0;
-          const goal = audienceGoals[p.key];
-          return (
-            <Card key={p.key} className="p-3">
-              <div className="text-sm mb-2" style={{ color: "#9B93AB" }}>{p.label}</div>
-              <div className="num text-base mb-2" style={{ color: "#F0EEF5" }}>
-                {val.toLocaleString()}{goal ? <span style={{ color: "#635a75" }}> / {goal.toLocaleString()}</span> : ""}
-              </div>
-              {goal ? (
-                <ProgressBar value={val} max={goal} color={p.color} />
-              ) : (
-                <div className="text-xs" style={{ color: "#635a75" }}>без цели</div>
-              )}
-            </Card>
-          );
-        })}
-      </div>
-
-      {/* Доход — краткая сводка */}
-      {(() => {
-        const earned = projects.filter((p) => p.paid).reduce((s, p) => s + (Number(p.payment) || 0), 0);
-        const pending = projects.filter((p) => !p.paid && !p.archived).reduce((s, p) => s + (Number(p.payment) || 0), 0);
-        if (earned === 0 && pending === 0) return null;
-        return (
-          <Card className="p-4 mx-1">
-            <div className="flex justify-between items-center">
-              <div className="flex flex-col">
-                <span className="text-[10px] mb-0.5" style={{ color: "#635a75" }}>ЗАРАБОТАНО</span>
-                <span className="num text-xl" style={{ color: "#5FA86E" }}>
-                  ${earned.toLocaleString()}
-                </span>
-              </div>
-              {pending > 0 && (
-                <div className="flex flex-col items-end gap-0.5">
-                  <span className="text-[10px]" style={{ color: "#635a75" }}>ЖДЁТ ОПЛАТЫ</span>
-                  <span className="num text-sm" style={{ color: "#D9A03B" }}>${pending.toLocaleString()}</span>
-                </div>
-              )}
-            </div>
-          </Card>
-        );
-      })()}
-
-      {/* Активные цели — из вкладки Цели */}
-      {goals.length > 0 && (() => {
-        const ctx = { content, audience, projects, outreach };
-        const active = goals
-          .map((g) => {
-            const meta = CONFIG.goalMetrics.find((m) => m.id === g.metric) || {};
-            const actual = computeGoalActual(g, ctx);
-            const target = Number(g.target) || 0;
-            const pct = target ? Math.min(100, Math.round((actual / target) * 100)) : 0;
-            return { ...g, meta, actual, target, pct };
-          })
-          .sort((a, b) => a.pct - b.pct)
-          .slice(0, 3);
-        return (
-          <Card className="p-5 mx-1">
-            <div className="flex items-center justify-between mb-4">
-              <span className="text-[17px] font-semibold" style={{ color: "#F5F3F7" }}>Цели</span>
-              <button onClick={() => onGoTab && onGoTab("goals")} className="text-[13px]" style={{ color: "#9146FF" }}>Все →</button>
-            </div>
-            <div className="flex flex-col gap-4">
-              {active.map((g) => (
-                <div key={g.id}>
-                  <div className="flex justify-between items-baseline mb-1.5">
-                    <span className="text-[14px]" style={{ color: "#C9C2D6" }}>{g.title}</span>
-                    <span className="num text-[14px]" style={{ color: "#F5F3F7" }}>
-                      {g.meta.unit === "$" ? "$" : ""}{g.actual.toLocaleString()}<span style={{ color: "#6B6478" }}> / {g.target.toLocaleString()}</span>
-                    </span>
-                  </div>
-                  <div className="w-full rounded-full overflow-hidden" style={{ height: "7px", background: "rgba(255,255,255,0.06)" }}>
-                    <div className="h-full rounded-full transition-all duration-500" style={{ width: `${g.pct}%`, background: g.pct >= 100 ? "#3D9A5C" : "#9146FF" }} />
-                  </div>
-                </div>
-              ))}
-            </div>
-          </Card>
-        );
-      })()}
-
-      {/* Воронка аутрича */}
-      {outreach.length > 0 && (() => {
-        const sent = outreach.filter((o) => o.status !== "new").length;
-        const replied = outreach.filter((o) => ["replied", "client"].includes(o.status)).length;
-        const clients = outreach.filter((o) => o.status === "client").length;
-        const conv = sent ? Math.round((clients / sent) * 100) : 0;
-        return (
-          <Card className="p-5 mx-1">
-            <div className="flex items-center justify-between mb-4">
-              <span className="text-[17px] font-semibold" style={{ color: "#F5F3F7" }}>Аутрич</span>
-              <button onClick={() => onGoTab && onGoTab("projects")} className="text-[13px]" style={{ color: "#9146FF" }}>Все →</button>
-            </div>
-            <div className="flex items-end justify-between gap-2">
-              {[
-                { label: "Написал", value: sent, color: "#6E9CD9" },
-                { label: "Ответили", value: replied, color: "#D9A03B" },
-                { label: "Клиенты", value: clients, color: "#3D9A5C" },
-              ].map((step) => (
-                <div key={step.label} className="flex flex-col items-center flex-1">
-                  <span className="num text-[28px]" style={{ color: step.color, lineHeight: 1 }}>{step.value}</span>
-                  <span className="text-[12px] mt-1" style={{ color: "#8A8296" }}>{step.label}</span>
-                </div>
-              ))}
-              <div className="flex flex-col items-center flex-1">
-                <span className="num text-[28px]" style={{ color: "#F5F3F7", lineHeight: 1 }}>{conv}%</span>
-                <span className="text-[12px] mt-1" style={{ color: "#8A8296" }}>конверсия</span>
-              </div>
-            </div>
-          </Card>
-        );
-      })()}
-
-      {/* Аналитика контента — свёрнута, чтобы не шуметь на главной */}
-      <ContentAnalytics pillarCounts={pillarCounts} content={content} />
-
-
-      {/* Что нужно сделать — собирается автоматически по всем модулям */}
-      {(() => {
-        const tasks = [];
-        const todayStr = new Date().toISOString().slice(0, 10);
-
-        // Просроченные и горящие проекты
-        projects.filter((p) => !p.paid && !p.archived && p.deadline).forEach((p) => {
-          const d = dueIn(p.deadline);
-          if (d < 0) tasks.push({ id: `pr${p.id}`, urgency: 0, icon: "🔥", text: `«${p.videoTitle || p.client}» просрочен на ${Math.abs(d)} д`, hint: p.client, tab: "projects" });
-          else if (d <= 2) tasks.push({ id: `pr${p.id}`, urgency: 1, icon: "⏰", text: `«${p.videoTitle || p.client}» сдать ${d === 0 ? "сегодня" : `через ${d} д`}`, hint: p.client, tab: "projects" });
-        });
-
-        // Сданные, но неоплаченные
-        const unpaidDone = projects.filter((p) => !p.paid && !p.archived && p.status === "Сдано");
-        if (unpaidDone.length) {
-          const sum = unpaidDone.reduce((s, p) => s + (Number(p.payment) || 0), 0);
-          tasks.push({ id: "unpaid", urgency: 1, icon: "💰", text: `Забрать оплату: ${unpaidDone.length} проект(а) на $${sum.toLocaleString()}`, hint: "сдано, но не оплачено", tab: "projects" });
-        }
-
-        // Контент на сегодня
-        content.filter((c) => c.date === todayStr && c.status !== "Опубликовано").forEach((c) => {
-          tasks.push({ id: `c${c.id}`, urgency: 1, icon: "▦", text: `Сегодня по плану: ${c.title}`, hint: c.status, tab: "planner" });
-        });
-
-        // Лиды, которым не написал
-        const notSent = outreach.filter((o) => o.status === "new").length;
-        if (notSent) tasks.push({ id: "leads", urgency: 2, icon: "📮", text: `Написать ${notSent} лид(ам)`, hint: "в аутриче ждут", tab: "projects" });
-
-        // Ответили — но не превратил в проект
-        const replied = outreach.filter((o) => o.status === "replied").length;
-        if (replied) tasks.push({ id: "replied", urgency: 0, icon: "✉️", text: `${replied} лид(ов) ответили — не упусти`, hint: "создай проект", tab: "projects" });
-
-        // Идеи без даты
-        const looseIdeas = content.filter((c) => c.status === "Идея" && !c.date).length;
-        if (looseIdeas >= 3) tasks.push({ id: "ideas", urgency: 3, icon: "💡", text: `${looseIdeas} идей без даты — поставь в план`, hint: "воронка стоит", tab: "planner" });
-
-        const sortedTasks = tasks.sort((a, b) => a.urgency - b.urgency).slice(0, 6);
-        const hot = sortedTasks.filter((t) => t.urgency === 0).length;
-
-        return (
-          <Card className="p-5 mx-1" style={hot ? { borderColor: "rgba(217,110,110,0.3)" } : {}}>
-            <div className="flex items-center justify-between mb-3.5">
-              <span className="text-[17px] font-semibold" style={{ color: "#F5F3F7" }}>Что сделать сейчас</span>
-              {hot > 0 && (
-                <span className="text-[11px] px-2.5 py-1 rounded-full" style={{ background: "#D96E6E20", color: "#D96E6E", fontWeight: 600 }}>
-                  {hot} горит
-                </span>
-              )}
-            </div>
-            {sortedTasks.length === 0 ? (
-              <div className="text-[14px]" style={{ color: "#8A8296" }}>
-                Всё под контролем. Хочешь двигаться — запиши новую идею или напиши лиду.
-              </div>
-            ) : (
-              <div className="flex flex-col gap-2.5">
-                {sortedTasks.map((t) => (
-                  <button
-                    key={t.id}
-                    onClick={() => onGoTab && onGoTab(t.tab)}
-                    className="flex items-start gap-3 text-left w-full"
-                  >
-                    <span style={{ fontSize: "15px", lineHeight: 1.3 }}>{t.icon}</span>
-                    <div className="flex flex-col flex-1 min-w-0">
-                      <span className="text-[14px]" style={{ color: t.urgency === 0 ? "#E88B8B" : "#F5F3F7", lineHeight: 1.4 }}>
-                        {t.text}
-                      </span>
-                      {t.hint && <span className="text-[11px] mt-0.5" style={{ color: "#635a75" }}>{t.hint}</span>}
-                    </div>
-                    <span className="text-[12px] flex-shrink-0 mt-0.5" style={{ color: "#4A4358" }}>›</span>
-                  </button>
-                ))}
-              </div>
-            )}
-          </Card>
-        );
-      })()}
-
-      {/* Today / next up */}
-      <Card className="p-4 mx-1">
-        <div className="text-sm font-medium mb-3" style={{ color: "#EDEDEF" }}>В работе</div>
-        <div className="flex flex-col gap-2">
-          {todayFocus.length === 0 && (
-            <div className="text-xs" style={{ color: "#8A8A8F" }}>Всё опубликовано — добавь новую идею.</div>
-          )}
-          {todayFocus.map((c) => {
-            const p = pillarById(c.pillarId);
-            return (
-              <div key={c.id} className="flex items-center justify-between py-1.5 border-b last:border-0" style={{ borderColor: "#3A2459" }}>
-                <div className="flex flex-col">
-                  <span className="text-sm" style={{ color: "#EDEDEF" }}>{c.title}</span>
-                  <span className="text-xs" style={{ color: "#9B93AB" }}>{(Array.isArray(c.platforms) ? c.platforms : c.platform ? [c.platform] : []).join(" · ") || "—"} · {p?.name}</span>
-                </div>
-                <Badge color={p?.color} bg="#3A2459">{c.status}</Badge>
-              </div>
-            );
-          })}
+      <Card className="p-5 mx-1" style={{ background: "linear-gradient(145deg, rgba(145,70,255,0.16), rgba(23,16,42,0.96))", borderColor: "rgba(145,70,255,0.35)" }}>
+        <div className="text-[11px] uppercase mb-2" style={{ color: "#B892F2", letterSpacing: "0.09em" }}>Один шаг</div>
+        <div className="text-[19px] font-semibold" style={{ color: "#F5F3F7", lineHeight: 1.35 }}>
+          {nextItem ? nextItem.title : "Сохрани одну идею"}
+        </div>
+        <p className="text-[14px] mt-2 mb-4" style={{ color: "#A59CAF", lineHeight: 1.55 }}>{nextAction}</p>
+        <div className="flex flex-wrap gap-2">
+          <button
+            onClick={() => onGoTab?.("planner")}
+            className="text-sm px-4 py-2.5 rounded-xl font-semibold"
+            style={{ background: "#9146FF", color: "#0F0518" }}
+          >
+            {nextItem ? "Открыть в контенте" : "+ Записать идею"}
+          </button>
+          <button
+            onClick={() => onGoTab?.("references")}
+            className="text-sm px-4 py-2.5 rounded-xl"
+            style={{ background: "rgba(255,255,255,0.06)", color: "#C9C2D6", border: "1px solid rgba(255,255,255,0.08)" }}
+          >
+            Найти импульс
+          </button>
         </div>
       </Card>
+
+      <div className="grid grid-cols-2 gap-3 px-1">
+        <Card className="p-4">
+          <div className="num text-2xl" style={{ color: "#B892F2" }}>{ideaCount}</div>
+          <div className="text-[12px] mt-1" style={{ color: "#81788D" }}>идей ждут своего часа</div>
+        </Card>
+        <Card className="p-4">
+          <div className="num text-2xl" style={{ color: "#6E9CD9" }}>{inProgressCount}</div>
+          <div className="text-[12px] mt-1" style={{ color: "#81788D" }}>роликов уже начаты</div>
+        </Card>
+      </div>
+
+      <Card className="p-5 mx-1">
+        <div className="flex items-center justify-between mb-3">
+          <span className="text-[16px] font-semibold" style={{ color: "#F5F3F7" }}>Можно сделать за 15 минут</span>
+          <span className="text-[11px] px-2 py-1 rounded-full" style={{ background: "rgba(61,154,92,0.12)", color: "#69B982" }}>без давления</span>
+        </div>
+        <div className="flex flex-col gap-2.5">
+          {[
+            "Записать три сырых тезиса для будущего ролика",
+            "Снять один пробный дубль только для себя",
+            "Сохранить один референс и подписать, что в нём цепляет",
+          ].map((text, index) => (
+            <div key={text} className="flex items-start gap-3">
+              <span className="num text-[12px] flex items-center justify-center rounded-full flex-shrink-0" style={{ width: 22, height: 22, background: "#2E1B47", color: "#B892F2" }}>{index + 1}</span>
+              <span className="text-[14px]" style={{ color: "#B8B0C2", lineHeight: 1.5 }}>{text}</span>
+            </div>
+          ))}
+        </div>
+      </Card>
+
+      {drafts.length > 0 && (
+        <Card className="p-4 mx-1">
+          <div className="flex items-center justify-between mb-3">
+            <span className="text-sm font-semibold" style={{ color: "#EDEDEF" }}>На потом</span>
+            <button onClick={() => onGoTab?.("planner")} className="text-xs" style={{ color: "#9146FF" }}>Все →</button>
+          </div>
+          <div className="flex flex-col gap-2">
+            {drafts.slice(1, 4).map((item) => (
+              <div key={item.id} className="flex items-center justify-between gap-3 py-1.5 border-b last:border-0" style={{ borderColor: "#3A2459" }}>
+                <span className="text-sm truncate" style={{ color: "#C9C2D6" }}>{item.title}</span>
+                <Badge color="#B892F2" bg="#2E1B47">{item.status}</Badge>
+              </div>
+            ))}
+            {drafts.length === 1 && <span className="text-xs" style={{ color: "#71697D" }}>Больше ничего не давит. Сфокусируйся только на одном.</span>}
+          </div>
+        </Card>
+      )}
     </div>
   );
 }
@@ -4923,12 +4776,12 @@ function OutreachTab() {
 /* ============================================================
    CLIENTS — обёртка: Аутрич + Проекты
    ============================================================ */
-function ProjectsClients() {
+function ProjectsClients({ embedded = false }) {
   const [subTab, setSubTab] = useState("outreach");
 
   return (
     <div className="flex flex-col gap-4 pb-24">
-      <h1 className="text-xl font-semibold px-1" style={{ color: "#EDEDEF" }}>Клиенты</h1>
+      {!embedded && <h1 className="text-xl font-semibold px-1" style={{ color: "#EDEDEF" }}>Клиенты</h1>}
 
       <div className="flex gap-1 p-1 rounded-xl mx-1" style={{ background: "#1B0E2E", border: "1px solid #3A2459" }}>
         {[
@@ -4962,7 +4815,7 @@ function ProjectsClients() {
 /* ============================================================
    TREND RADAR
    ============================================================ */
-function TrendRadar() {
+function TrendRadar({ embedded = false }) {
   const { trends, addTrend, updateTrend, removeTrend, trendToIdea } = useStore();
   const [showForm, setShowForm] = useState(false);
   const [form, setForm] = useState({ title: "", platform: "", note: "" });
@@ -4982,9 +4835,9 @@ function TrendRadar() {
   return (
     <div className="flex flex-col gap-4 pb-24">
       <div className="flex items-center justify-between px-1">
-        <h1 className="text-xl font-semibold" style={{ color: "#EDEDEF" }}>
-          Trend Radar
-        </h1>
+        {!embedded && (
+          <h1 className="text-xl font-semibold" style={{ color: "#EDEDEF" }}>Trend Radar</h1>
+        )}
         <button
           onClick={() => setShowForm((s) => !s)}
           className="text-sm px-3 py-1.5 rounded-lg font-medium"
@@ -6316,7 +6169,7 @@ function IncomeSources({ onGoTab }) {
 /* ============================================================
    ДОХОДЫ — заработок по проектам, разбивка, динамика
    ============================================================ */
-function Finances({ onGoTab }) {
+function Finances({ onGoTab, embedded = false }) {
   const { projects } = useStore();
   const [period, setPeriod] = useState("all");
 
@@ -6384,7 +6237,7 @@ function Finances({ onGoTab }) {
 
   return (
     <div className="flex flex-col gap-4 pb-24">
-      <h1 style={{ color: "#F5F3F7" }}>Доходы</h1>
+      {!embedded && <h1 style={{ color: "#F5F3F7" }}>Доходы</h1>}
 
       {/* Переключатель периода */}
       <div className="flex gap-1 p-1 rounded-2xl mx-1" style={{ background: "#17102A", border: "1px solid rgba(255,255,255,0.06)" }}>
@@ -6503,7 +6356,7 @@ function Finances({ onGoTab }) {
 /* ============================================================
    INSPIRATION BANK — референсы с тегами приёмов
    ============================================================ */
-function InspirationBank() {
+function InspirationBank({ embedded = false }) {
   const { inspiration, addInspiration, updateInspiration, removeInspiration, inspirationToIdea } = useStore();
   const [showForm, setShowForm] = useState(false);
   const [filterTag, setFilterTag] = useState("all");
@@ -6531,7 +6384,7 @@ function InspirationBank() {
   return (
     <div className="flex flex-col gap-4 pb-24">
       <div className="flex items-center justify-between px-1">
-        <h1 className="text-xl font-semibold" style={{ color: "#EDEDEF" }}>Банк вдохновения</h1>
+        {!embedded && <h1 className="text-xl font-semibold" style={{ color: "#EDEDEF" }}>Банк вдохновения</h1>}
         <button
           onClick={() => setShowForm((s) => !s)}
           className="text-sm px-3 py-1.5 rounded-lg font-medium"
@@ -7067,16 +6920,9 @@ function ColorSwatch({ color }) {
    ============================================================ */
 /* Короткая шпаргалка. Без простыней — только то, что реально нужно помнить. */
 const GUIDE_ROWS = [
-  { k: "Идея пришла", v: "Контент → «💡 Идея». Дату можно не ставить" },
-  { k: "Пора снимать", v: "У идеи поставь дату — уйдёт в план" },
-  { k: "Написать сценарий", v: "В карточке «✍ сценарий» — блоки и раскадровка" },
-  { k: "Видео вышло", v: "Статус «Опубликовано» → дата встанет сама, впиши просмотры" },
-  { k: "Вышел пост в TG", v: "Telegram → «+ Пост». Охват впишешь позже" },
-  { k: "Написал лиду", v: "Клиенты → Аутрич. Ответили — жми «Создать проект»" },
-  { k: "Деньги пришли", v: "В проекте «Отметить оплату» — попадёт в Доходы" },
-  { k: "Увидел приём", v: "Вдохновение → потом «Хочу применить»" },
-  { k: "Данные в облаке", v: "Точка внизу меню зелёная — всё сохраняется" },
-  { k: "Бэкап", v: "Раз в неделю: Brand Bank → «Скачать бэкап»" },
+  { n: "1", k: "Поймай", v: "Запиши сырую идею. Без даты, плана и оценки." },
+  { n: "2", k: "Сделай", v: "Выбери один следующий шаг: хук, сценарий, дубль или 15 минут монтажа." },
+  { n: "3", k: "Закрой", v: "Опубликовал — смени статус. Не опубликовал — оставь на потом без чувства долга." },
 ];
 
 function Guide() {
@@ -7086,21 +6932,24 @@ function Guide() {
         <h1 style={{ color: "#F5F3F7" }}>Шпаргалка</h1>
       </div>
 
-      <Card className="p-1 mx-1">
-        {GUIDE_ROWS.map((r, i) => (
+      <Card className="p-4 mx-1">
+        {GUIDE_ROWS.map((row, index) => (
           <div
-            key={r.k}
-            className="flex items-start gap-3 px-3 py-3"
-            style={{ borderBottom: i < GUIDE_ROWS.length - 1 ? "1px solid rgba(255,255,255,0.05)" : "none" }}
+            key={row.k}
+            className="flex items-start gap-3 py-3"
+            style={{ borderBottom: index < GUIDE_ROWS.length - 1 ? "1px solid rgba(255,255,255,0.06)" : "none" }}
           >
-            <span className="text-[13px] flex-shrink-0" style={{ color: "#B07FE8", width: "42%", fontWeight: 500 }}>{r.k}</span>
-            <span className="text-[13px] flex-1" style={{ color: "#8A8296", lineHeight: 1.45 }}>{r.v}</span>
+            <span className="num flex items-center justify-center rounded-full flex-shrink-0" style={{ width: 28, height: 28, background: "#2E1B47", color: "#B892F2", fontSize: 13 }}>{row.n}</span>
+            <div>
+              <div className="text-[14px] font-semibold" style={{ color: "#EDEDEF" }}>{row.k}</div>
+              <div className="text-[13px] mt-0.5" style={{ color: "#8A8296", lineHeight: 1.5 }}>{row.v}</div>
+            </div>
           </div>
         ))}
       </Card>
 
       <p className="text-[12px] px-3" style={{ color: "#635a75", lineHeight: 1.5 }}>
-        Главное: не держи в голове. Записал — приложение проведёт дальше по цепочке.
+        Система нужна, чтобы разгружать голову, а не создавать ещё одну работу.
       </p>
     </div>
   );
@@ -7484,6 +7333,52 @@ function DataBackup() {
   );
 }
 
+function ReferencesHub() {
+  const [subTab, setSubTab] = useState("inspiration");
+  return (
+    <div className="flex flex-col gap-4 pb-24">
+      <div className="px-1">
+        <h1 style={{ color: "#F5F3F7" }}>Референсы</h1>
+        <p className="text-sm mt-1" style={{ color: "#81788D" }}>Всё, что может дать идею или визуальный импульс.</p>
+      </div>
+      <div className="flex gap-1 p-1 rounded-xl mx-1" style={{ background: "#1B0E2E", border: "1px solid #3A2459" }}>
+        {[
+          { id: "inspiration", label: "Вдохновение" },
+          { id: "trends", label: "Тренды" },
+        ].map((item) => (
+          <button key={item.id} onClick={() => setSubTab(item.id)} className="flex-1 text-sm py-2 rounded-lg" style={{ background: subTab === item.id ? "#9146FF" : "transparent", color: subTab === item.id ? "#0F0518" : "#8A8A8F", fontWeight: subTab === item.id ? 600 : 500 }}>
+            {item.label}
+          </button>
+        ))}
+      </div>
+      {subTab === "inspiration" ? <InspirationBank embedded /> : <TrendRadar embedded />}
+    </div>
+  );
+}
+
+function BusinessHub({ onGoTab }) {
+  const [subTab, setSubTab] = useState("clients");
+  return (
+    <div className="flex flex-col gap-4 pb-24">
+      <div className="px-1">
+        <h1 style={{ color: "#F5F3F7" }}>Работа и деньги</h1>
+        <p className="text-sm mt-1" style={{ color: "#81788D" }}>Клиенты, проекты и оплаты в одном месте.</p>
+      </div>
+      <div className="flex gap-1 p-1 rounded-xl mx-1" style={{ background: "#1B0E2E", border: "1px solid #3A2459" }}>
+        {[
+          { id: "clients", label: "Клиенты" },
+          { id: "income", label: "Доходы" },
+        ].map((item) => (
+          <button key={item.id} onClick={() => setSubTab(item.id)} className="flex-1 text-sm py-2 rounded-lg" style={{ background: subTab === item.id ? "#9146FF" : "transparent", color: subTab === item.id ? "#0F0518" : "#8A8A8F", fontWeight: subTab === item.id ? 600 : 500 }}>
+            {item.label}
+          </button>
+        ))}
+      </div>
+      {subTab === "clients" ? <ProjectsClients embedded /> : <Finances embedded onGoTab={(target) => target === "projects" ? setSubTab("clients") : onGoTab?.(target)} />}
+    </div>
+  );
+}
+
 /* ============================================================
    NAV + APP SHELL
    ============================================================ */
@@ -7491,29 +7386,25 @@ const TABS = [
   { id: "dashboard", label: "Сегодня", icon: "◉", group: "Обзор" },
   { id: "weekly", label: "Прогресс", icon: "✓", group: "Обзор" },
   { id: "goals", label: "Цели", icon: "◎", group: "Обзор" },
-  { id: "journal", label: "Дневник", icon: "✎", group: "Обзор" },
 
   { id: "planner", label: "Контент", icon: "▦", group: "Контент" },
-  { id: "inspiration", label: "Вдохновение", icon: "✨", group: "Контент" },
-  { id: "trends", label: "Тренды", icon: "◈", group: "Контент" },
+  { id: "references", label: "Референсы", icon: "✨", group: "Контент" },
 
   { id: "audience", label: "Рост", icon: "↗", group: "Аудитория" },
   { id: "telegram", label: "Telegram", icon: "✈", group: "Аудитория" },
 
-  { id: "projects", label: "Клиенты", icon: "◆", group: "Бизнес" },
-  { id: "finances", label: "Доходы", icon: "$", group: "Бизнес" },
+  { id: "business", label: "Работа и деньги", icon: "◆", group: "Бизнес" },
   { id: "bonepacks", label: "Bonepacks", icon: "📦", group: "Бизнес" },
   { id: "brand", label: "Brand Bank", icon: "🦴", group: "Бизнес" },
 
   { id: "resources", label: "Ресурсы", icon: "🧰", group: "База знаний" },
-  { id: "upgrades", label: "Апгрейды", icon: "🛠", group: "База знаний" },
   { id: "guide", label: "Шпаргалка", icon: "?", group: "База знаний" },
 ];
 
 const TAB_GROUPS = ["Обзор", "Контент", "Аудитория", "Бизнес", "База знаний"];
 
 /* Главные вкладки в нижнем меню на телефоне — остальные под кнопкой "Ещё" */
-const MOBILE_MAIN = ["dashboard", "planner", "weekly", "projects"];
+const MOBILE_MAIN = ["dashboard", "planner", "weekly", "business"];
 
 /* Предупреждение, когда приложение не видит облако.
    Без него легко решить, что данные пропали, хотя они лежат в базе. */
@@ -7754,14 +7645,10 @@ function BoneOSInner() {
         {tab === "weekly" && <WeeklySystem />}
         {tab === "audience" && <AudienceTracker />}
         {tab === "telegram" && <TelegramHub />}
-        {tab === "projects" && <ProjectsClients />}
-        {tab === "trends" && <TrendRadar />}
+        {tab === "business" && <BusinessHub onGoTab={setTab} />}
         {tab === "goals" && <Goals />}
-        {tab === "journal" && <GoalsReflection />}
-        {tab === "inspiration" && <InspirationBank />}
-        {tab === "finances" && <Finances onGoTab={setTab} />}
+        {tab === "references" && <ReferencesHub />}
         {tab === "resources" && <Resources />}
-        {tab === "upgrades" && <Upgrades />}
         {tab === "guide" && <Guide />}
         {tab === "bonepacks" && <Bonepacks />}
         {tab === "brand" && <BrandBank />}
