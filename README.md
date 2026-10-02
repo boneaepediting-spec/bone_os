@@ -9,12 +9,20 @@ React + Vite. База — Supabase (Postgres, бесплатный тариф �
 ## Что где лежит
 
 ```
-src/config/brand.js      — KPI, пилары, цвета, соцсети, расценки (правь тут)
-src/hooks/useStore.jsx   — всё состояние и CRUD-методы
-src/services/storage.js  — Supabase + fallback на localStorage
-src/App.jsx              — все экраны и навигация
-supabase/schema.sql      — SQL для создания таблицы
+src/config.js          — рубрики, статусы, прайс, бренд-цвета, соцсети (правь тут)
+src/store.jsx          — всё состояние, сохранение и синхронизация
+src/lib/storage.js     — Supabase + localStorage
+src/lib/dates.js       — даты (всё в локальном времени)
+src/lib/domain.js      — логика: деньги по валютам, стадии роликов, недельный ритм
+src/screens/           — экраны: Сегодня, Контент, Клиенты, Деньги, Telegram,
+                         Bonepacks, Библиотека, Бренд
+src/ui.jsx             — общие кнопки, карточки, поля
+supabase/schema.sql    — SQL для создания таблицы
 ```
+
+Данные — одна JSON-строка в таблице `app_state`. Формат совместим со старой версией:
+разделы, которые убраны из интерфейса (Рост, Цели, Тренды и т.п.), не удаляются
+из базы и попадают в бэкап.
 
 ---
 
