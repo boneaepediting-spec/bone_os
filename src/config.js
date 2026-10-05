@@ -57,7 +57,10 @@ const CONFIG = {
   tgStatuses: ["Идея", "Готово", "Опубликовано"],
 
   clientRegions: ["CIS", "US", "Другое"],
-  clientCurrencies: ["USD", "PLN", "RUB", "Другое"],
+  clientCurrencies: ["USD", "EUR", "PLN", "RUB", "Другое"],
+  // Сколько злотых за единицу валюты. Меняются на экране «Деньги».
+  defaultRates: { USD: 3.9, EUR: 4.38, PLN: 1 },
+  defaultBaseCurrency: "USD",
   clientStatuses: ["Бриф", "В работе", "Ревью", "Сдано", "Оплачено"],
   rateCard: [
     { id: "rc1", service: "Short-form монтаж (до 60 сек)", price: 50, currency: "USD" },

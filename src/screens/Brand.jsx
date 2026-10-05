@@ -4,6 +4,8 @@ import CONFIG from "../config";
 import { useStore } from "../store";
 import { Card, PageHeader, SectionTitle, BoneLogo, EditableText, NumInput, Button, useConfirm, fieldSm } from "../ui";
 import { pillarsWith } from "../lib/domain";
+import { cloudEnabled, runServerTask, signOut } from "../lib/storage";
+import { reloadStats } from "../lib/stats";
 
 /* Разделы, которые убраны из интерфейса. Данные лежат в базе и попадают в бэкап. */
 const RETIRED = {
@@ -79,6 +81,7 @@ export default function Brand() {
         <p className="text-[14px] text-sub leading-relaxed">{CONFIG.brand.vision}</p>
       </Card>
 
+      {cloudEnabled && <Automation />}
       <Backup />
     </div>
   );
@@ -182,6 +185,46 @@ function Backup() {
             {retired.map((r) => `${r.label} (${r.n})`).join(", ")}.
           </p>
         )}
+      </Card>
+    </>
+  );
+}
+
+function Automation() {
+  const [msg, setMsg] = useState("");
+  const [busy, setBusy] = useState("");
+
+  const run = async (task) => {
+    setBusy(task);
+    setMsg("");
+    const r = await runServerTask(task);
+    setBusy("");
+    if (!r.ok) return setMsg(r.error);
+    if (task === "stats") {
+      await reloadStats();
+      const s = r.stats || {};
+      setMsg(s.error ? `Ошибка: ${s.error}` : s.skipped ? s.skipped : `Обновлено роликов: ${s.updated}`);
+    } else {
+      const s = r.remind || {};
+      setMsg(s.error ? `Ошибка: ${s.error}` : s.skipped ? s.skipped : "Сводка отправлена в Telegram ✓");
+    }
+  };
+
+  return (
+    <>
+      <SectionTitle>Автоматика</SectionTitle>
+      <Card className="p-4 flex flex-col gap-3">
+        <p className="text-[13px] text-sub leading-relaxed">
+          Каждое утро сервер обновляет просмотры YouTube по ссылкам в карточках роликов и присылает сводку в Telegram: горящие дедлайны, неоплаченное, ролики на ближайшие дни.
+        </p>
+        <div className="flex gap-2 flex-wrap">
+          <Button variant="ghost" onClick={() => run("stats")}>{busy === "stats" ? "Обновляю…" : "Обновить просмотры"}</Button>
+          <Button variant="ghost" onClick={() => run("remind")}>{busy === "remind" ? "Отправляю…" : "Тест напоминания"}</Button>
+        </div>
+        {msg && <p className="text-[13px] text-accent2 break-words">{msg}</p>}
+        <div className="pt-3 border-t border-white/[0.05] flex justify-end">
+          <Button variant="quiet" onClick={signOut}>Выйти из аккаунта</Button>
+        </div>
       </Card>
     </>
   );

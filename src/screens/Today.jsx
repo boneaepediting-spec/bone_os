@@ -1,11 +1,11 @@
 /* Сегодня — только то, что требует действия. Всё считается из данных. */
 import React, { useState } from "react";
 import CONFIG from "../config";
-import { useStore } from "../store";
+import { useStore, useMoney } from "../store";
 import { Card, PageHeader, SectionTitle, Badge, Progress, NumInput, BoneIcon, field, useFlash } from "../ui";
 import { today, toDay, startOfWeek, addDays, daysFromToday, dueLabel, fmtDay, fmtToday } from "../lib/dates";
 import {
-  isPublished, isPaid, nextStatus, stepFor, statusPatch, weekFacts, sumByCurrency, fmtTotals,
+  isPublished, isPaid, nextStatus, stepFor, statusPatch, weekFacts, sumByCurrency,
   fmtMoney, newContent, pillarsWith,
 } from "../lib/domain";
 
@@ -13,6 +13,7 @@ export default function Today({ go }) {
   const { data, content: contentApi, projects: projectsApi, setObjectField } = useStore();
   const { content, projects, tgPosts, outreach, weeklyTargets, pillarOverrides } = data;
   const pillars = pillarsWith(pillarOverrides);
+  const money = useMoney();
 
   /* Клиенты: просрочено или срок в ближайшие 3 дня */
   const urgent = projects
@@ -80,7 +81,7 @@ export default function Today({ go }) {
             ))}
           </Card>
           {awaiting.length > 1 && (
-            <p className="text-[12px] text-mute px-1 -mt-2">Всего ждёшь: {fmtTotals(sumByCurrency(awaiting))}</p>
+            <p className="text-[12px] text-mute px-1 -mt-2">Всего ждёшь: {money.fmt(sumByCurrency(awaiting))}</p>
           )}
         </>
       )}

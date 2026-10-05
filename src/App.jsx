@@ -10,6 +10,7 @@ import Telegram from "./screens/Telegram";
 import Bonepacks from "./screens/Bonepacks";
 import Library from "./screens/Library";
 import Brand from "./screens/Brand";
+import { AuthGate } from "./screens/Login";
 
 const TABS = [
   { id: "today", label: "Сегодня", icon: "◉", Screen: Today, main: true },
@@ -228,11 +229,13 @@ class ErrorBoundary extends React.Component {
 export default function App() {
   return (
     <ErrorBoundary>
-      <StoreProvider>
-        <ConfirmProvider>
-          <Shell />
-        </ConfirmProvider>
-      </StoreProvider>
+      <AuthGate>
+        <StoreProvider>
+          <ConfirmProvider>
+            <Shell />
+          </ConfirmProvider>
+        </StoreProvider>
+      </AuthGate>
     </ErrorBoundary>
   );
 }

@@ -4,6 +4,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import CONFIG from "../config";
 import { Card, EditableText } from "../ui";
+import { uploadImage, imageUrl, deleteImage, isStoredImage } from "../lib/storage";
 
 /* Поддерживаем старый формат { hook, body, cta } */
 export function normalizeScript(raw) {
@@ -248,19 +249,28 @@ function IconBtn({ children, disabled, onClick }) {
   );
 }
 
-/* Картинка кадра. Сжимаем до 1280px по длинной стороне — base64 хранится
-   в общей JSON-строке, и тяжёлые картинки замедляют синхронизацию. */
+/* Картинка кадра. С облаком — файл уходит в Supabase Storage, а в данных
+   хранится только короткая ссылка "storage:…", поэтому синхронизация не тяжелеет.
+   Без облака (или если загрузка не удалась) — сжатая картинка внутри данных. */
 function ShotImage({ image, onChange }) {
   const [busy, setBusy] = useState(false);
   const [full, setFull] = useState(false);
+  const [src, setSrc] = useState(isStoredImage(image) ? null : image);
   const inputRef = useRef(null);
 
-  const compress = (file) =>
+  useEffect(() => {
+    let alive = true;
+    if (isStoredImage(image)) imageUrl(image).then((u) => { if (alive) setSrc(u); });
+    else setSrc(image);
+    return () => { alive = false; };
+  }, [image]);
+
+  const compress = (file, maxSide, quality) =>
     new Promise((resolve, reject) => {
       const url = URL.createObjectURL(file);
       const img = new Image();
       img.onload = () => {
-        const scale = Math.min(1, 1280 / Math.max(img.width, img.height));
+        const scale = Math.min(1, maxSide / Math.max(img.width, img.height));
         const canvas = document.createElement("canvas");
         canvas.width = Math.round(img.width * scale);
         canvas.height = Math.round(img.height * scale);
@@ -268,7 +278,7 @@ function ShotImage({ image, onChange }) {
         ctx.imageSmoothingQuality = "high";
         ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
         URL.revokeObjectURL(url);
-        resolve(canvas.toDataURL("image/jpeg", 0.8));
+        canvas.toBlob((blob) => (blob ? resolve({ blob, dataUrl: () => canvas.toDataURL("image/jpeg", quality) }) : reject()), "image/jpeg", quality);
       };
       img.onerror = (e) => { URL.revokeObjectURL(url); reject(e); };
       img.src = url;
@@ -277,22 +287,36 @@ function ShotImage({ image, onChange }) {
   const handleFile = async (file) => {
     if (!file || !file.type.startsWith("image/")) return;
     setBusy(true);
-    try { onChange(await compress(file)); } catch { /* битый файл */ }
+    try {
+      const big = await compress(file, 2048, 0.88);
+      const ref = await uploadImage(big.blob);
+      if (ref) onChange(ref);
+      else onChange((await compress(file, 1280, 0.8)).dataUrl());
+    } catch {
+      // битый файл
+    }
     setBusy(false);
   };
 
+  const remove = () => {
+    deleteImage(image);
+    onChange(null);
+  };
+
   if (image) {
-    const kb = Math.round((image.length * 0.75) / 1024);
     return (
       <>
-        <div className="relative rounded-xl overflow-hidden border border-line bg-black/40">
-          <img src={image} alt="" onClick={() => setFull(true)} className="w-full block object-contain cursor-zoom-in" />
-          <button onClick={() => onChange(null)} className="absolute top-2 right-2 w-7 h-7 rounded-full bg-black/60 text-white text-[13px]">✕</button>
-          <span className="absolute bottom-2 left-2 num text-[10px] px-2 py-0.5 rounded-full bg-black/60 text-sub">{kb} КБ</span>
+        <div className="relative rounded-xl overflow-hidden border border-line bg-black/40 min-h-[80px]">
+          {src ? (
+            <img src={src} alt="" onClick={() => setFull(true)} className="w-full block object-contain cursor-zoom-in" />
+          ) : (
+            <div className="h-24 flex items-center justify-center text-[12px] text-mute">загружаю…</div>
+          )}
+          <button onClick={remove} className="absolute top-2 right-2 w-7 h-7 rounded-full bg-black/60 text-white text-[13px]">✕</button>
         </div>
-        {full && createPortal(
+        {full && src && createPortal(
           <div onClick={() => setFull(false)} className="fixed inset-0 z-[90] flex items-center justify-center bg-black/95 animate-fade">
-            <img src={image} alt="" className="max-w-full max-h-full object-contain" />
+            <img src={src} alt="" className="max-w-full max-h-full object-contain" />
           </div>,
           document.body
         )}
