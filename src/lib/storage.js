@@ -2,11 +2,11 @@
    Здесь только транспорт. Решения «что кому перезаписывать» — в store.jsx. */
 import { createClient } from "@supabase/supabase-js";
 
-const URL = import.meta.env.VITE_SUPABASE_URL;
-const KEY = import.meta.env.VITE_SUPABASE_ANON_KEY;
+const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL;
+const SUPABASE_KEY = import.meta.env.VITE_SUPABASE_ANON_KEY;
 
-export const cloudEnabled = Boolean(URL && KEY);
-const supabase = cloudEnabled ? createClient(URL, KEY) : null;
+export const cloudEnabled = Boolean(SUPABASE_URL && SUPABASE_KEY);
+export const supabase = cloudEnabled ? createClient(SUPABASE_URL, SUPABASE_KEY) : null;
 
 const ROW_ID = "bone-os";
 const LOCAL_KEY = "bone-os-state-v1";
@@ -27,6 +27,15 @@ export function loadLocal() {
     return raw ? strip(JSON.parse(raw)) : null;
   } catch {
     return null;
+  }
+}
+
+export function clearLocal() {
+  try {
+    localStorage.removeItem(LOCAL_KEY);
+    localStorage.removeItem(BACKUP_KEY);
+  } catch {
+    // ignore
   }
 }
 
@@ -101,4 +110,94 @@ export function subscribeCloud(onRemote) {
     )
     .subscribe();
   return () => supabase.removeChannel(channel);
+}
+
+/* ---------- Вход ---------- */
+
+export async function getSession() {
+  if (!supabase) return null;
+  const { data } = await supabase.auth.getSession();
+  return data.session;
+}
+
+export function onAuthChange(cb) {
+  if (!supabase) return () => {};
+  const { data } = supabase.auth.onAuthStateChange((_event, session) => cb(session));
+  return () => data.subscription.unsubscribe();
+}
+
+export async function signIn(email, password) {
+  const { error } = await supabase.auth.signInWithPassword({ email, password });
+  return error ? error.message : null;
+}
+
+export async function signOut() {
+  clearLocal();
+  if (supabase) await supabase.auth.signOut();
+}
+
+/* ---------- Картинки раскадровки (Supabase Storage) ---------- */
+
+const BUCKET = "bone-os";
+const signedCache = new Map(); // path -> { url, until }
+
+export const isStoredImage = (v) => typeof v === "string" && v.startsWith("storage:");
+
+/* Загружает картинку, возвращает ссылку вида "storage:<путь>" для хранения в данных.
+   Без облака — null (вызывающий оставит картинку внутри данных). */
+export async function uploadImage(blob) {
+  if (!supabase) return null;
+  const path = `shots/${new Date().toISOString().slice(0, 7)}/${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}.jpg`;
+  const { error } = await supabase.storage.from(BUCKET).upload(path, blob, { contentType: "image/jpeg", upsert: false });
+  if (error) {
+    console.error("Storage: загрузка не удалась", error);
+    return null;
+  }
+  return `storage:${path}`;
+}
+
+/* Временная ссылка на приватную картинку (кэш на час) */
+export async function imageUrl(ref) {
+  if (!isStoredImage(ref)) return ref;
+  if (!supabase) return null;
+  const path = ref.slice("storage:".length);
+  const cached = signedCache.get(path);
+  if (cached && cached.until > Date.now()) return cached.url;
+  const { data, error } = await supabase.storage.from(BUCKET).createSignedUrl(path, 3600);
+  if (error) return null;
+  signedCache.set(path, { url: data.signedUrl, until: Date.now() + 50 * 60 * 1000 });
+  return data.signedUrl;
+}
+
+export async function deleteImage(ref) {
+  if (!isStoredImage(ref) || !supabase) return;
+  await supabase.storage.from(BUCKET).remove([ref.slice("storage:".length)]);
+}
+
+/* ---------- Статистика видео и серверные задачи ---------- */
+
+export async function fetchVideoStats() {
+  if (!supabase) return [];
+  const { data, error } = await supabase.from("video_stats").select("*");
+  if (error) {
+    console.warn("video_stats недоступна (выполни supabase/schema.sql):", error.message);
+    return [];
+  }
+  return data || [];
+}
+
+/* Запуск серверной задачи (/api/cron) от имени вошедшего пользователя */
+export async function runServerTask(task) {
+  const session = await getSession();
+  if (!session) return { ok: false, error: "Нет входа" };
+  try {
+    const res = await fetch(`/api/cron?task=${encodeURIComponent(task)}`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${session.access_token}` },
+    });
+    const body = await res.json().catch(() => ({}));
+    return res.ok ? { ok: true, ...body } : { ok: false, error: body.error || `Ошибка ${res.status}` };
+  } catch (e) {
+    return { ok: false, error: "Сервер недоступен (локально /api не работает — только на Vercel)" };
+  }
 }

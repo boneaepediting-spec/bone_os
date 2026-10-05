@@ -1,9 +1,10 @@
-/* Контент: от идеи до публикации. Без ручного ввода просмотров. */
+/* Контент: от идеи до публикации. Просмотры подтягиваются сами по ссылке на ролик. */
 import React, { useState } from "react";
 import CONFIG from "../config";
 import { useStore } from "../store";
-import { Card, PageHeader, Chip, Badge, Segmented, Empty, EditableText, DeleteButton, Button, Label, field } from "../ui";
+import { Card, PageHeader, Chip, Badge, Segmented, Empty, EditableText, DeleteButton, Button, Label, field, href } from "../ui";
 import { ScriptButton } from "./Script";
+import { useVideoStats, totalViews, fmtViews } from "../lib/stats";
 import { today, toDay, parseDay, daysFromToday, dueLabel, fmtDay, MONTHS, WEEKDAYS } from "../lib/dates";
 import { platformsOf, isPublished, pubDate, nextStatus, stepFor, statusPatch, pillarsWith, newContent, statusIndex } from "../lib/domain";
 
@@ -15,6 +16,7 @@ export default function Content() {
   const [filter, setFilter] = useState("active");
   const [adding, setAdding] = useState(false);
   const [openId, setOpenId] = useState(null);
+  const stats = useVideoStats();
 
   const counts = {
     active: content.filter((c) => !isPublished(c)).length,
@@ -74,11 +76,14 @@ export default function Content() {
             <Chip active={filter === "all"} onClick={() => setFilter("all")}>Все {counts.all}</Chip>
           </div>
 
+          {filter === "Опубликовано" && <WhatWorks content={content} pillars={pillars} stats={stats} />}
+
           <div className="flex flex-col gap-2">
             {sorted.map((c) => (
               <ContentCard
                 key={c.id}
                 c={c}
+                stats={stats[c.id]}
                 pillars={pillars}
                 open={openId === c.id}
                 onToggle={() => setOpenId(openId === c.id ? null : c.id)}
@@ -135,7 +140,7 @@ function FormatPicker({ value, onChange }) {
   );
 }
 
-function ContentCard({ c, pillars, open, onToggle }) {
+function ContentCard({ c, stats, pillars, open, onToggle }) {
   const { content: api } = useStore();
   const pillar = pillars.find((p) => p.id === c.pillarId);
   const fmt = CONFIG.contentFormats.find((f) => f.id === (c.format || "short"));
@@ -163,6 +168,7 @@ function ContentCard({ c, pillars, open, onToggle }) {
             <Badge color={published ? "#3D9A5C" : "#B892F2"}>{c.status}</Badge>
             <span style={{ color: fmt?.color }}>{fmt?.label}</span>
             {published && pubDate(c) && <span className="text-mute">{fmtDay(pubDate(c))}</span>}
+            {published && stats && <span className="num text-ink">👁 {fmtViews(totalViews(stats))}</span>}
             {!published && c.date && (
               <span className={overdue ? "text-bad" : days <= 1 ? "text-warn" : "text-mute"}>
                 {days <= 1 ? dueLabel(days) : fmtDay(c.date)}
@@ -234,12 +240,77 @@ function ContentCard({ c, pillars, open, onToggle }) {
             </div>
           </div>
 
+          {published && <Links c={c} stats={stats} platforms={platforms} />}
+
           <div className="flex items-center justify-between gap-2">
             <ScriptButton item={c} onSave={(script) => api.update(c.id, { script })} />
             <DeleteButton what="ролик" onDelete={() => api.remove(c.id)} />
           </div>
         </div>
       )}
+    </Card>
+  );
+}
+
+/* Ссылки на вышедший ролик. По ссылке YouTube сервер раз в день подтягивает просмотры. */
+function Links({ c, stats, platforms }) {
+  const { content: api } = useStore();
+  const links = c.links || {};
+  const list = platforms.filter((p) => p !== "Telegram");
+  if (list.length === 0) return null;
+  return (
+    <div className="flex flex-col gap-1.5">
+      <Label>Ссылки на ролик</Label>
+      {list.map((pl) => {
+        const st = stats?.[pl];
+        return (
+          <div key={pl} className="flex items-center gap-2 text-[13px]">
+            <span className="w-20 flex-shrink-0 text-mute">{pl}</span>
+            <EditableText
+              value={links[pl]}
+              onSave={(v) => api.update(c.id, { links: { ...links, [pl]: v } })}
+              className="text-accent2 flex-1 min-w-0 truncate"
+              placeholder="+ вставить ссылку"
+            />
+            {st && <span className="num text-ink flex-shrink-0">👁 {fmtViews(st.views)}{st.likes != null ? ` · ♥ ${fmtViews(st.likes)}` : ""}</span>}
+            {links[pl] && <a href={href(links[pl])} target="_blank" rel="noreferrer" className="text-sub px-1">↗</a>}
+          </div>
+        );
+      })}
+      {list.includes("YouTube") && !stats?.YouTube && links.YouTube && (
+        <p className="text-[12px] text-mute">Просмотры появятся после ближайшего обновления (раз в день или кнопкой в «Бренд → Автоматика»).</p>
+      )}
+    </div>
+  );
+}
+
+/* Какие рубрики набирают больше просмотров */
+function WhatWorks({ content, pillars, stats }) {
+  const rows = pillars
+    .map((p) => {
+      const items = content.filter((c) => isPublished(c) && c.pillarId === p.id && stats[c.id]);
+      if (!items.length) return null;
+      const avg = items.reduce((s, c) => s + totalViews(stats[c.id]), 0) / items.length;
+      return { ...p, avg, n: items.length };
+    })
+    .filter(Boolean)
+    .sort((a, b) => b.avg - a.avg);
+  if (!rows.length) return null;
+  const max = rows[0].avg || 1;
+  return (
+    <Card className="p-4 flex flex-col gap-2.5">
+      <div className="text-[14px] font-medium text-ink">Что заходит — средние просмотры</div>
+      {rows.map((r) => (
+        <div key={r.id} className="flex flex-col gap-1">
+          <div className="flex justify-between text-[13px]">
+            <span className="text-ink">{r.name} <span className="text-mute">({r.n})</span></span>
+            <span className="num" style={{ color: r.color }}>{fmtViews(Math.round(r.avg))}</span>
+          </div>
+          <div className="h-1.5 rounded-full bg-white/[0.06] overflow-hidden">
+            <div className="h-full rounded-full" style={{ width: `${(r.avg / max) * 100}%`, background: r.color }} />
+          </div>
+        </div>
+      ))}
     </Card>
   );
 }

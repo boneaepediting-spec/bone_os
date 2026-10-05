@@ -1,14 +1,14 @@
 /* Клиенты: проекты + лиды (аутрич) */
 import React, { useState } from "react";
 import CONFIG from "../config";
-import { useStore } from "../store";
+import { useStore, useMoney } from "../store";
 import {
   Card, PageHeader, Chip, Badge, Segmented, Empty, EditableText, DeleteButton, Button, Label, NumInput,
   field, fieldSm, href,
 } from "../ui";
 import { today, daysFromToday, dueLabel } from "../lib/dates";
 import {
-  isPaid, sumByCurrency, fmtTotals, fmtMoney, projectStatusPatch, togglePaidPatch,
+  isPaid, sumByCurrency, fmtMoney, projectStatusPatch, togglePaidPatch,
 } from "../lib/domain";
 
 export default function Clients() {
@@ -32,6 +32,7 @@ const emptyProject = () => ({
 function Projects() {
   const { data, projects: api } = useStore();
   const { projects } = data;
+  const money = useMoney();
   const [view, setView] = useState("active");
   const [adding, setAdding] = useState(false);
   const [showRates, setShowRates] = useState(false);
@@ -58,7 +59,7 @@ function Projects() {
         </Card>
         <Card className="p-3.5">
           <Label>Ждёт оплаты</Label>
-          <div className={`num text-[17px] mt-1 ${unpaid.length ? "text-warn" : "text-mute"}`}>{fmtTotals(sumByCurrency(unpaid))}</div>
+          <div className={`num text-[17px] mt-1 ${unpaid.length ? "text-warn" : "text-mute"}`}>{money.fmt(sumByCurrency(unpaid))}</div>
         </Card>
       </div>
 
@@ -94,7 +95,7 @@ function Projects() {
         {shown.length > 0 && (
           <div className="flex justify-between px-2 py-2 text-[13px]">
             <span className="text-mute">Итого ({shown.length})</span>
-            <span className="num text-ink">{fmtTotals(sumByCurrency(shown))}</span>
+            <span className="num text-ink">{money.fmt(sumByCurrency(shown))}</span>
           </div>
         )}
         {shown.length === 0 && <Empty icon="💼" title="Пусто" hint={view === "active" ? "Все проекты сданы. Можно искать новых клиентов во вкладке «Лиды»." : ""} />}

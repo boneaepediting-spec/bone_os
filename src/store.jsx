@@ -16,10 +16,10 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import CONFIG from "./config";
 import { seedProjects, seedPacks, seedRoadmap } from "./seed";
-import { uid, newContent } from "./lib/domain";
+import { uid, newContent, makeMoney } from "./lib/domain";
 import { today } from "./lib/dates";
 import {
-  cloudEnabled, loadLocal, saveLocal, backupCloudCopy, fetchCloud, pushCloud, subscribeCloud,
+  cloudEnabled, loadLocal, saveLocal, backupCloudCopy, fetchCloud, pushCloud, subscribeCloud, uploadImage,
 } from "./lib/storage";
 
 const LISTS = ["content", "tgPosts", "projects", "outreach", "inspiration", "resources", "packs", "packsRoadmap"];
@@ -28,6 +28,7 @@ const DEFAULTS = {
   customCategories: {},
   pillarOverrides: {},
   weeklyTargets: Object.fromEntries(CONFIG.weeklyGoals.map((g) => [g.id, g.target])),
+  settings: { ratesPLN: CONFIG.defaultRates, baseCurrency: CONFIG.defaultBaseCurrency },
 };
 
 const FIRST_RUN = { projects: seedProjects, packs: seedPacks, packsRoadmap: seedRoadmap };
@@ -44,6 +45,11 @@ function migrate(raw) {
     if (!d[k] || typeof d[k] !== "object") d[k] = v;
   });
   d.weeklyTargets = { ...DEFAULTS.weeklyTargets, ...d.weeklyTargets };
+  d.settings = {
+    ...DEFAULTS.settings,
+    ...d.settings,
+    ratesPLN: { ...DEFAULTS.settings.ratesPLN, ...(d.settings?.ratesPLN || {}) },
+  };
 
   // Раньше «Идеи» жили в отдельном списке, который нигде не показывался:
   // кнопки «→ в Идеи» отправляли туда записи, и они пропадали из вида.
@@ -217,9 +223,37 @@ export function StoreProvider({ children }) {
         dirty.current = true;
         flush();
       }
+      if (cloudConfirmed.current) moveImagesToStorage();
     })();
     return () => { cancelled = true; };
-  }, [flush]);
+  }, [flush]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  /* Старые картинки раскадровок лежат base64 внутри JSON и раздувают его.
+     Один раз переносим их в Storage и заменяем на короткие ссылки. */
+  const moveImagesToStorage = async () => {
+    const pending = [];
+    (dataRef.current?.content || []).forEach((c) =>
+      (c.script?.shots || []).forEach((sh) => {
+        if (typeof sh.image === "string" && sh.image.startsWith("data:image")) pending.push({ cid: c.id, sid: sh.id, image: sh.image });
+      })
+    );
+    for (const p of pending) {
+      try {
+        const blob = await (await fetch(p.image)).blob();
+        const ref = await uploadImage(blob);
+        if (!ref) return; // хранилище не настроено — оставляем как есть
+        mutate((d) => ({
+          ...d,
+          content: d.content.map((c) => (c.id !== p.cid || !c.script?.shots ? c : {
+            ...c,
+            script: { ...c.script, shots: c.script.shots.map((sh) => (sh.id === p.sid && sh.image === p.image ? { ...sh, image: ref } : sh)) },
+          })),
+        }));
+      } catch {
+        return;
+      }
+    }
+  };
 
   /* Realtime + возврат во вкладку + офлайн/онлайн */
   useEffect(() => {
@@ -273,6 +307,12 @@ export function StoreProvider({ children }) {
 
       setObjectField: (key, field, value) =>
         mutate((d) => ({ ...d, [key]: { ...(d[key] || {}), [field]: value } })),
+
+      setRate: (cur, value) =>
+        mutate((d) => ({
+          ...d,
+          settings: { ...d.settings, ratesPLN: { ...d.settings.ratesPLN, [cur]: value === "" ? null : Number(value) } },
+        })),
 
       setPillar: (id, patch) =>
         mutate((d) => ({
@@ -358,4 +398,10 @@ export function useStore() {
   const ctx = useContext(StoreContext);
   if (!ctx) throw new Error("useStore must be used within StoreProvider");
   return ctx;
+}
+
+/* Деньги с учётом курсов из настроек */
+export function useMoney() {
+  const { data } = useStore();
+  return useMemo(() => makeMoney(data?.settings), [data?.settings]);
 }
