@@ -32,7 +32,7 @@ const CONFIG = {
 
   // Недельный ритм. Факт считается сам из данных — ничего не вбиваешь руками.
   weeklyGoals: [
-    { id: "videos", label: "Видео вышло", target: 3 },
+    { id: "videos", label: "Видео вышло", target: 2 },
     { id: "tg_posts", label: "Постов в Telegram", target: 3 },
     { id: "outreach", label: "Написал лидам", target: 5 },
   ],
@@ -166,9 +166,9 @@ const CONFIG = {
     ],
   },
   typography: {
-    display: "Geist Bold / SemiBold — заголовки, логотип",
-    body: "Geist Regular / Medium — основной текст",
-    numbers: "Geist tabular-nums — все цифры и суммы",
+    display: "SF Pro Medium — заголовки, логотип, основной текст",
+    body: "SF Pro Light — подписи, описания, второстепенный текст",
+    numbers: "SF Pro Medium, tabular-nums — все цифры и суммы",
     accent: "Playfair Display Italic — только слоган",
   },
   logoRules: [

@@ -4,7 +4,10 @@
 
 :root {
   color-scheme: dark;
-  font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Helvetica Neue', system-ui, sans-serif;
+  /* SF Pro: на iPhone/Mac — системный; на Windows — если установлен локально.
+     Иначе — системный шрифт с теми же двумя насыщенностями. */
+  font-family: 'SF Pro Display', 'SF Pro Text', 'SF Pro', -apple-system, BlinkMacSystemFont, system-ui, 'Segoe UI', Roboto, sans-serif;
+  font-weight: 500;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
@@ -19,6 +22,9 @@ html, body, #root {
 * { -webkit-tap-highlight-color: transparent; }
 
 /* Табличные цифры для всех сумм и счётчиков */
+/* Две насыщенности: Medium (500) — основной текст, Light (300) — второстепенный */
+.text-sub, .text-mute { font-weight: 300; }
+
 .num { font-variant-numeric: tabular-nums; letter-spacing: -0.01em; }
 
 button { transition: opacity .15s, background .18s, color .15s, transform .1s; }

@@ -7,7 +7,6 @@ import Content from "./screens/Content";
 import Clients from "./screens/Clients";
 import Money from "./screens/Money";
 import Telegram from "./screens/Telegram";
-import Bonepacks from "./screens/Bonepacks";
 import Library from "./screens/Library";
 import Brand from "./screens/Brand";
 import { AuthGate } from "./screens/Login";
@@ -18,7 +17,6 @@ const TABS = [
   { id: "clients", label: "Клиенты", icon: "◆", Screen: Clients, main: true },
   { id: "money", label: "Деньги", icon: "$", Screen: Money, main: true },
   { id: "telegram", label: "Telegram", icon: "✈", Screen: Telegram },
-  { id: "bonepacks", label: "Bonepacks", icon: "📦", Screen: Bonepacks },
   { id: "library", label: "Библиотека", icon: "✦", Screen: Library },
   { id: "brand", label: "Бренд", icon: "🦴", Screen: Brand },
 ];

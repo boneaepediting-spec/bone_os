@@ -17,6 +17,8 @@ const RETIRED = {
   retention: "Разборы видео",
   upgrades: "Апгрейды",
   incomeSources: "Источники дохода",
+  packs: "Bonepacks",
+  packsRoadmap: "План Bonepacks",
   packsFeedback: "Фидбек Bonepacks",
   customWeeklyGoals: "Свои недельные цели",
 };
@@ -51,8 +53,8 @@ export default function Brand() {
       <SectionTitle>Типографика</SectionTitle>
       <Card className="p-4 flex flex-col gap-3">
         {[
-          { label: "Дисплей", value: CONFIG.typography.display, sample: "bone.aep", cls: "text-[20px] font-bold tracking-tight" },
-          { label: "Текст", value: CONFIG.typography.body, sample: "Основной текст интерфейса", cls: "text-[14px]" },
+          { label: "Основной", value: CONFIG.typography.display, sample: "bone.aep — основной текст", cls: "text-[20px] font-medium tracking-tight" },
+          { label: "Второй", value: CONFIG.typography.body, sample: "Подписи и описания", cls: "text-[14px] font-light" },
           { label: "Цифры", value: CONFIG.typography.numbers, sample: "$8,094 · 1,100", cls: "num text-[16px]" },
           { label: "Акцент", value: CONFIG.typography.accent, sample: CONFIG.tagline, cls: "text-[16px] italic", font: "'Playfair Display', serif" },
         ].map((t) => (

@@ -2,6 +2,14 @@
 export default {
   content: ['./index.html', './src/**/*.{js,jsx}'],
   theme: {
+    // Только две насыщенности SF Pro: Light и Medium
+    fontWeight: {
+      light: '300',
+      normal: '500',
+      medium: '500',
+      semibold: '500',
+      bold: '500',
+    },
     extend: {
       colors: {
         bg: '#0F0518',
