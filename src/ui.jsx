@@ -93,7 +93,7 @@ export function Chip({ active, color = "#9146FF", children, className = "", ...r
       style={{
         background: active ? color : "rgba(255,255,255,0.06)",
         color: active ? "#fff" : "#A59CAF",
-        fontWeight: active ? 600 : 500,
+        fontWeight: 500,
       }}
       {...rest}
     >

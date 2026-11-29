@@ -1,4 +1,4 @@
-/* Деньги — всё считается из проектов и продаж Bonepacks. Суммы в разных
+/* Деньги — всё считается из клиентских проектов. Суммы в разных
    валютах пересчитываются в основную по курсам из блока «Курсы». */
 import React, { useMemo, useState } from "react";
 import CONFIG from "../config";
@@ -16,7 +16,7 @@ const PERIODS = [
 export default function Money() {
   const { data } = useStore();
   const money = useMoney();
-  const { projects, packs } = data;
+  const { projects } = data;
   const [period, setPeriod] = useState("month");
 
   const now = new Date();
@@ -66,7 +66,6 @@ export default function Money() {
   }, [paidIn, money]);
   const maxClient = Math.max(1, ...byClient.map((c) => c.value));
 
-  const packsRevenue = packs.reduce((s, p) => s + (Number(p.sold) || 0) * (Number(p.price) || 0), 0);
 
   return (
     <div className="flex flex-col gap-4">
@@ -137,12 +136,6 @@ export default function Money() {
         </Card>
       )}
 
-      {packsRevenue > 0 && (
-        <Card className="p-4 flex items-center justify-between">
-          <span className="text-[14px] text-sub">Bonepacks, всё время</span>
-          <span className="num text-[15px] text-ok">{money.fmt({ USD: packsRevenue })}</span>
-        </Card>
-      )}
 
       {paidIn.length === 0 && (
         <Empty icon="💰" title="За этот период оплат нет" hint="Отметь оплату в карточке проекта — сумма появится здесь." />

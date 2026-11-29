@@ -15,7 +15,7 @@
      случай кладётся в localStorage. */
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import CONFIG from "./config";
-import { seedProjects, seedPacks, seedRoadmap } from "./seed";
+import { seedProjects } from "./seed";
 import { uid, newContent, makeMoney } from "./lib/domain";
 import { today } from "./lib/dates";
 import {
@@ -31,7 +31,7 @@ const DEFAULTS = {
   settings: { ratesPLN: CONFIG.defaultRates, baseCurrency: CONFIG.defaultBaseCurrency },
 };
 
-const FIRST_RUN = { projects: seedProjects, packs: seedPacks, packsRoadmap: seedRoadmap };
+const FIRST_RUN = { projects: seedProjects };
 
 /* Приводим любые сохранённые данные к текущему виду. Возвращает [данные, изменилось?] */
 function migrate(raw) {
@@ -45,6 +45,12 @@ function migrate(raw) {
     if (!d[k] || typeof d[k] !== "object") d[k] = v;
   });
   d.weeklyTargets = { ...DEFAULTS.weeklyTargets, ...d.weeklyTargets };
+  // Один раз снижаем старую цель «3 видео в неделю» до 2 — дальше меняется на «Сегодня»
+  if (!d.settings?.videoTargetV2) {
+    if (Number(d.weeklyTargets.videos) === 3) d.weeklyTargets = { ...d.weeklyTargets, videos: 2 };
+    d.settings = { ...(d.settings || {}), videoTargetV2: true };
+    changed = true;
+  }
   d.settings = {
     ...DEFAULTS.settings,
     ...d.settings,
@@ -302,8 +308,6 @@ export function StoreProvider({ children }) {
       outreach: list("outreach", "o"),
       inspiration: list("inspiration", "insp"),
       resources: list("resources", "res"),
-      packs: list("packs", "pk"),
-      roadmap: list("packsRoadmap", "rm"),
 
       setObjectField: (key, field, value) =>
         mutate((d) => ({ ...d, [key]: { ...(d[key] || {}), [field]: value } })),

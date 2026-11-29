@@ -38,17 +38,71 @@ export default function Today({ go }) {
   const weekStart = startOfWeek();
   const facts = weekFacts({ content, tgPosts, outreach }, weekStart, addDays(weekStart, 6));
 
-  const nothingBurning = urgent.length === 0 && awaiting.length === 0 && planned.length === 0 && undated.length === 0;
+  /* Следующий ролик — главное на экране */
+  const queue = [...planned.map((x) => x.c), ...undated];
+  const nextVideo = queue[0] || null;
+  const rest = queue.slice(1);
+  const lastPub = content
+    .filter(isPublished)
+    .map((c) => c.publishedDate || c.date)
+    .filter(Boolean)
+    .sort()
+    .pop();
+  const sinceLast = lastPub ? -daysFromToday(lastPub) : null;
 
   return (
     <div className="flex flex-col gap-4">
-      <PageHeader
-        title="Сегодня"
-        subtitle={fmtToday()}
-        action={<BoneIcon size={34} />}
+      <PageHeader title="Сегодня" subtitle={fmtToday()} action={<BoneIcon size={34} />} />
+
+      <NextVideo
+        c={nextVideo}
+        pillar={nextVideo && pillars.find((p) => p.id === nextVideo.pillarId)}
+        ideas={ideas}
+        sinceLast={sinceLast}
+        onAdvance={(c, next) => contentApi.update(c.id, statusPatch(c, next))}
+        onPlan={(c) => contentApi.update(c.id, { date: toTomorrow(), status: "Сценарий" })}
+        onOpen={() => go("content")}
       />
 
       <QuickIdea onAdd={(title) => contentApi.add(newContent({ title }))} />
+
+      {rest.length > 0 && (
+        <>
+          <SectionTitle right={<button onClick={() => go("content")} className="text-[13px] text-accent2">План →</button>}>
+            Дальше в плане
+          </SectionTitle>
+          <Card className="divide-y divide-white/[0.05]">
+            {rest.map((c) => {
+              const days = c.date ? daysFromToday(c.date) : null;
+              const next = nextStatus(c.status);
+              const pillar = pillars.find((p) => p.id === c.pillarId);
+              return (
+                <Row
+                  key={c.id}
+                  dot={pillar?.color}
+                  title={c.title || "Без названия"}
+                  sub={stepFor(c.status)}
+                  meta={
+                    <span className="flex items-center gap-1.5">
+                      <Badge color="#B892F2">{c.status}</Badge>
+                      {c.date && (
+                        <span className={days < 0 ? "text-bad" : days === 0 ? "text-warn" : "text-mute"}>
+                          {days <= 1 ? dueLabel(days) : fmtDay(c.date)}
+                        </span>
+                      )}
+                    </span>
+                  }
+                  action={next && {
+                    label: next === "Опубликовано" ? "Вышло" : `→ ${next}`,
+                    tone: next === "Опубликовано" ? "ok" : "accent",
+                    onClick: () => contentApi.update(c.id, statusPatch(c, next)),
+                  }}
+                />
+              );
+            })}
+          </Card>
+        </>
+      )}
 
       {/* Клиенты */}
       {(urgent.length > 0 || awaiting.length > 0) && (
@@ -86,71 +140,6 @@ export default function Today({ go }) {
         </>
       )}
 
-      {/* Контент */}
-      {(planned.length > 0 || undated.length > 0) && (
-        <>
-          <SectionTitle right={<button onClick={() => go("content")} className="text-[13px] text-accent2">План →</button>}>
-            Контент
-          </SectionTitle>
-          <Card className="divide-y divide-white/[0.05]">
-            {[...planned.map((x) => x.c), ...undated].map((c) => {
-              const days = c.date ? daysFromToday(c.date) : null;
-              const next = nextStatus(c.status);
-              const pillar = pillars.find((p) => p.id === c.pillarId);
-              return (
-                <Row
-                  key={c.id}
-                  dot={pillar?.color}
-                  title={c.title || "Без названия"}
-                  sub={stepFor(c.status)}
-                  meta={
-                    <span className="flex items-center gap-1.5">
-                      <Badge color="#B892F2">{c.status}</Badge>
-                      {c.date && (
-                        <span className={days < 0 ? "text-bad" : days === 0 ? "text-warn" : "text-mute"}>
-                          {days < 0 ? dueLabel(days) : days <= 1 ? dueLabel(days) : fmtDay(c.date)}
-                        </span>
-                      )}
-                    </span>
-                  }
-                  action={next && {
-                    label: next === "Опубликовано" ? "Вышло" : `→ ${next}`,
-                    tone: next === "Опубликовано" ? "ok" : "accent",
-                    onClick: () => contentApi.update(c.id, statusPatch(c, next)),
-                  }}
-                />
-              );
-            })}
-          </Card>
-        </>
-      )}
-
-      {nothingBurning && (
-        <Card className="p-5 bg-gradient-to-br from-accent/15 to-card border-accent/30">
-          <div className="text-[17px] font-semibold text-ink">Ничего не горит</div>
-          <p className="text-[14px] text-sub mt-1 leading-relaxed">
-            {ideas.length > 0
-              ? `Идей в запасе: ${ideas.length}. Возьми одну и поставь дату — она появится здесь.`
-              : "Запиши идею выше — потом поставишь ей дату."}
-          </p>
-          {ideas.length > 0 && (
-            <div className="flex flex-col gap-2 mt-3">
-              {ideas.slice(0, 3).map((c) => (
-                <div key={c.id} className="flex items-center gap-2">
-                  <span className="text-[14px] text-ink flex-1 min-w-0 truncate">{c.title}</span>
-                  <button
-                    onClick={() => contentApi.update(c.id, { date: toTomorrow(), status: "Сценарий" })}
-                    className="text-[12px] px-2.5 py-1.5 rounded-lg bg-white/[0.06] text-accent2 flex-shrink-0"
-                  >
-                    на завтра
-                  </button>
-                </div>
-              ))}
-            </div>
-          )}
-        </Card>
-      )}
-
       {/* Недельный ритм */}
       <SectionTitle right={<span className="text-[12px] text-mute">считается сам</span>}>Эта неделя</SectionTitle>
       <Card className="p-4 flex flex-col gap-3.5">
@@ -182,6 +171,66 @@ export default function Today({ go }) {
 }
 
 const toTomorrow = () => toDay(addDays(new Date(), 1));
+
+/* Один ролик, над которым работаешь сейчас, и один конкретный шаг */
+function NextVideo({ c, pillar, ideas, sinceLast, onAdvance, onPlan, onOpen }) {
+  const gap = sinceLast !== null && sinceLast >= 7
+    ? `Последний ролик вышел ${sinceLast} дн назад.`
+    : sinceLast === null ? "Роликов ещё не было." : "";
+
+  if (!c) {
+    return (
+      <Card className="p-5 bg-gradient-to-br from-accent/15 to-card border-accent/30">
+        <div className="text-[11px] uppercase tracking-wider text-accent2 mb-1">Следующий ролик</div>
+        <div className="text-[18px] font-medium text-ink">Ещё не выбран</div>
+        <p className="text-[14px] text-sub mt-1 leading-relaxed">
+          {gap} {ideas.length ? "Возьми одну идею на завтра — маленький ролик на 30–60 секунд." : "Запиши идею ниже — например, приём из последнего клиентского проекта."}
+        </p>
+        {ideas.length > 0 && (
+          <div className="flex flex-col gap-2 mt-3">
+            {ideas.slice(0, 3).map((i) => (
+              <div key={i.id} className="flex items-center gap-2">
+                <span className="text-[14px] text-ink flex-1 min-w-0 truncate">{i.title}</span>
+                <button onClick={() => onPlan(i)} className="text-[12px] px-2.5 py-1.5 rounded-lg bg-white/[0.06] text-accent2 flex-shrink-0">
+                  на завтра
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+      </Card>
+    );
+  }
+
+  const days = c.date ? daysFromToday(c.date) : null;
+  const next = nextStatus(c.status);
+  return (
+    <Card className="p-5 bg-gradient-to-br from-accent/15 to-card border-accent/30">
+      <div className="flex items-center justify-between gap-2 mb-1">
+        <span className="text-[11px] uppercase tracking-wider text-accent2">Следующий ролик</span>
+        {c.date && (
+          <span className={`text-[12px] ${days < 0 ? "text-bad" : days <= 1 ? "text-warn" : "text-sub"}`}>
+            {days <= 1 ? dueLabel(days) : fmtDay(c.date)}
+          </span>
+        )}
+      </div>
+      <button onClick={onOpen} className="text-left flex items-center gap-2">
+        {pillar && <span className="w-2 h-2 rounded-full flex-shrink-0" style={{ background: pillar.color }} />}
+        <span className="text-[18px] font-medium text-ink leading-snug">{c.title || "Без названия"}</span>
+      </button>
+      <p className="text-[14px] text-sub mt-2">Шаг сейчас: {stepFor(c.status)}</p>
+      {gap && <p className="text-[12px] text-mute mt-1">{gap} Не обязательно идеально — главное выложить.</p>}
+      {next && (
+        <button
+          onClick={() => onAdvance(c, next)}
+          className={`mt-4 w-full py-3 rounded-xl font-medium ${next === "Опубликовано" ? "bg-ok text-white" : "bg-accent text-white"}`}
+        >
+          {next === "Опубликовано" ? "Вышло ✓" : `Готово → ${next}`}
+        </button>
+      )}
+    </Card>
+  );
+}
 
 function QuickIdea({ onAdd }) {
   const [text, setText] = useState("");

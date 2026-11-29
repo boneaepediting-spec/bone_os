@@ -131,7 +131,7 @@ function FormatPicker({ value, onChange }) {
         return (
           <button key={fmt.id} type="button" onClick={() => onChange(fmt.id)}
             className="flex-1 text-[13px] py-2 rounded-xl border"
-            style={{ background: on ? fmt.color : "transparent", borderColor: on ? fmt.color : "#2E1B47", color: on ? "#fff" : "#A59CAF", fontWeight: on ? 600 : 500 }}>
+            style={{ background: on ? fmt.color : "transparent", borderColor: on ? fmt.color : "#2E1B47", color: on ? "#fff" : "#A59CAF", fontWeight: 500 }}>
             {fmt.label}
           </button>
         );
