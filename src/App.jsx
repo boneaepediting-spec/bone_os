@@ -19,7 +19,7 @@ const TABS = [
   { id: "money", label: "Деньги", Screen: Money, main: true },
   { id: "telegram", label: "Telegram", Screen: Telegram },
   { id: "library", label: "Библиотека", Screen: Library },
-  { id: "brand", label: "Бренд", Screen: Brand },
+  { id: "brand", label: "Бренд", Screen: Brand, wide: true },
 ].map((t) => ({ ...t, ...SECTIONS[t.id] }));
 
 const tabFromHash = () => {

@@ -26,68 +26,81 @@ const RETIRED = {
 
 export default function Brand() {
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-6">
       <PageHeader title="Бренд" />
 
-      <Card className="p-8 flex flex-col items-center gap-3">
-        <BoneLogo height={40} showTagline />
-        <a href={`https://${CONFIG.website}`} target="_blank" rel="noreferrer" className="text-[13px] text-accent2">{CONFIG.website}</a>
-      </Card>
-
-      <Pillars />
-
-      <SectionTitle icon="link">Соцсети</SectionTitle>
-      <Card className="divide-y divide-white/[0.05]">
-        {CONFIG.social.map((s) => (
-          <a key={s.id} href={s.url} target="_blank" rel="noreferrer" className="flex items-center justify-between px-4 py-3">
-            <span className="text-[14px] text-ink">{s.label}</span>
-            <span className="text-[13px] text-accent2 flex items-center gap-1.5">{s.handle}<Icon name="link" size={14} /></span>
-          </a>
-        ))}
-      </Card>
-
-      <SectionTitle icon="palette">Цвета</SectionTitle>
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-        {[...CONFIG.brandColors.primary, ...CONFIG.brandColors.secondary].map((c) => <Swatch key={c.hex} color={c} />)}
+      {/* Лого + соцсети */}
+      <div className="grid gap-4 lg:grid-cols-2 lg:gap-6">
+        <Card className="p-8 flex flex-col items-center justify-center gap-3">
+          <BoneLogo height={40} showTagline />
+          <a href={`https://${CONFIG.website}`} target="_blank" rel="noreferrer" className="text-[13px] text-accent2">{CONFIG.website}</a>
+          <p className="text-[13px] text-sub text-center max-w-sm mt-1">{CONFIG.brand.vision}</p>
+        </Card>
+        <Col>
+          <SectionTitle icon="link">Соцсети</SectionTitle>
+          <Card className="divide-y divide-white/[0.05]">
+            {CONFIG.social.map((s) => (
+              <a key={s.id} href={s.url} target="_blank" rel="noreferrer" className="flex items-center justify-between px-4 py-3">
+                <span className="text-[14px] text-ink">{s.label}</span>
+                <span className="text-[13px] text-accent2 flex items-center gap-1.5">{s.handle}<Icon name="link" size={14} /></span>
+              </a>
+            ))}
+          </Card>
+        </Col>
       </div>
 
-      <SectionTitle icon="type">Типографика</SectionTitle>
-      <Card className="p-4 flex flex-col gap-3">
-        {[
-          { label: "Основной", value: CONFIG.typography.display, sample: "bone.aep — основной текст", cls: "text-[20px] font-medium tracking-tight" },
-          { label: "Второй", value: CONFIG.typography.body, sample: "Подписи и описания", cls: "text-[14px] font-light" },
-          { label: "Цифры", value: CONFIG.typography.numbers, sample: "$8,094 · 1,100", cls: "num text-[16px]" },
-          { label: "Акцент", value: CONFIG.typography.accent, sample: CONFIG.tagline, cls: "text-[16px] italic", font: "'Playfair Display', serif" },
-        ].map((t) => (
-          <div key={t.label} className="flex flex-col gap-1 pb-3 border-b border-white/[0.05] last:border-0 last:pb-0">
-            <div className="flex justify-between gap-3 text-[11px]">
-              <span className="uppercase tracking-wider text-mute">{t.label}</span>
-              <span className="text-sub text-right">{t.value}</span>
-            </div>
-            <span className={`text-ink ${t.cls}`} style={t.font ? { fontFamily: t.font } : undefined}>{t.sample}</span>
-          </div>
-        ))}
-      </Card>
+      {/* Рубрики + шрифты и правила */}
+      <div className="grid gap-4 lg:grid-cols-2 lg:gap-6 lg:items-start">
+        <Col><Pillars /></Col>
+        <Col>
+          <SectionTitle icon="type">Типографика</SectionTitle>
+          <Card className="p-4 flex flex-col gap-3">
+            {[
+              { label: "Основной", value: CONFIG.typography.display, sample: "bone.aep — основной текст", cls: "text-[20px] font-medium tracking-tight" },
+              { label: "Второй", value: CONFIG.typography.body, sample: "Подписи и описания", cls: "text-[14px] font-light" },
+              { label: "Цифры", value: CONFIG.typography.numbers, sample: "$8,094 · 1,100", cls: "num text-[16px]" },
+              { label: "Акцент", value: CONFIG.typography.accent, sample: CONFIG.tagline, cls: "text-[16px] italic", font: "'Playfair Display', serif" },
+            ].map((t) => (
+              <div key={t.label} className="flex flex-col gap-1 pb-3 border-b border-white/[0.05] last:border-0 last:pb-0">
+                <div className="flex justify-between gap-3 text-[11px]">
+                  <span className="uppercase tracking-wider text-mute">{t.label}</span>
+                  <span className="text-sub text-right">{t.value}</span>
+                </div>
+                <span className={`text-ink ${t.cls}`} style={t.font ? { fontFamily: t.font } : undefined}>{t.sample}</span>
+              </div>
+            ))}
+          </Card>
+          <SectionTitle icon="flag">Правила логотипа</SectionTitle>
+          <Card className="p-4 flex flex-col gap-2">
+            {CONFIG.logoRules.map((rule, i) => (
+              <div key={i} className="flex gap-2.5 text-[13px]">
+                <span className="num text-accent2">{String(i + 1).padStart(2, "0")}</span>
+                <span className="text-sub leading-relaxed">{rule}</span>
+              </div>
+            ))}
+          </Card>
+        </Col>
+      </div>
 
-      <SectionTitle icon="flag">Правила логотипа</SectionTitle>
-      <Card className="p-4 flex flex-col gap-2">
-        {CONFIG.logoRules.map((rule, i) => (
-          <div key={i} className="flex gap-2.5 text-[13px]">
-            <span className="num text-accent2">{String(i + 1).padStart(2, "0")}</span>
-            <span className="text-sub leading-relaxed">{rule}</span>
-          </div>
-        ))}
-      </Card>
+      {/* Цвета — во всю ширину */}
+      <Col>
+        <SectionTitle icon="palette">Цвета</SectionTitle>
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
+          {[...CONFIG.brandColors.primary, ...CONFIG.brandColors.secondary].map((c) => <Swatch key={c.hex} color={c} />)}
+        </div>
+      </Col>
 
-      <Card className="p-4">
-        <div className="text-[14px] font-medium text-ink mb-1">Видение</div>
-        <p className="text-[14px] text-sub leading-relaxed">{CONFIG.brand.vision}</p>
-      </Card>
-
-      {cloudEnabled && <Automation />}
-      <Backup />
+      {/* Автоматика + данные */}
+      <div className="grid gap-4 lg:grid-cols-2 lg:gap-6 lg:items-start">
+        {cloudEnabled && <Col><Automation /></Col>}
+        <Col><Backup /></Col>
+      </div>
     </div>
   );
+}
+
+function Col({ children }) {
+  return <div className="flex flex-col gap-3 min-w-0">{children}</div>;
 }
 
 function Pillars() {
