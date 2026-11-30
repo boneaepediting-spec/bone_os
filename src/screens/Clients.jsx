@@ -2,9 +2,10 @@
 import React, { useState } from "react";
 import CONFIG from "../config";
 import { useStore, useMoney } from "../store";
+import { Icon } from "../icons";
 import {
-  Card, PageHeader, Chip, Badge, Segmented, Empty, EditableText, DeleteButton, Button, Label, NumInput,
-  field, fieldSm, href,
+  Card, PageHeader, Chip, Badge, Segmented, Empty, EditableText, DeleteButton, Button, Label, NumInput, AddButton, IconButton, ExtLink,
+  field, fieldSm,
 } from "../ui";
 import { today, daysFromToday, dueLabel } from "../lib/dates";
 import {
@@ -63,9 +64,9 @@ function Projects() {
         </Card>
       </div>
 
-      <div className="flex gap-2">
-        <Button className="flex-1" onClick={() => setAdding((s) => !s)}>{adding ? "Закрыть" : "+ Проект"}</Button>
-        <Button variant="ghost" onClick={() => setShowRates((s) => !s)}>Прайс</Button>
+      <div className="flex justify-end items-center gap-2">
+        <IconButton icon="coin" label="Прайс" tone={showRates ? "#5BC98C" : undefined} onClick={() => setShowRates((s) => !s)} />
+        <AddButton open={adding} label="Новый проект" onClick={() => setAdding((s) => !s)} />
       </div>
 
       {showRates && (
@@ -98,7 +99,7 @@ function Projects() {
             <span className="num text-ink">{money.fmt(sumByCurrency(shown))}</span>
           </div>
         )}
-        {shown.length === 0 && <Empty icon="💼" title="Пусто" hint={view === "active" ? "Все проекты сданы. Можно искать новых клиентов во вкладке «Лиды»." : ""} />}
+        {shown.length === 0 && <Empty icon="projects" title="Пусто" />}
       </div>
     </div>
   );
@@ -150,9 +151,11 @@ function ProjectCard({ p, open, onToggle }) {
         <button
           type="button"
           onClick={() => api.update(p.id, togglePaidPatch(p))}
-          className={`text-[12px] px-2.5 py-2 rounded-lg font-semibold flex-shrink-0 ${paid ? "bg-ok text-white" : "bg-white/[0.06] text-sub"}`}
+          aria-label={paid ? "Оплачено" : "Отметить оплату"}
+          title={paid ? "Оплачено" : "Отметить оплату"}
+          className={`w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0 ${paid ? "bg-ok text-white" : "bg-white/[0.06] text-sub"}`}
         >
-          {paid ? "✓ $" : "Оплата"}
+          <Icon name={paid ? "check" : "coin"} size={18} />
         </button>
       </div>
 
@@ -218,14 +221,12 @@ function ProjectCard({ p, open, onToggle }) {
             <Label>Футаж</Label>
             <div className="flex items-center gap-2">
               <EditableText value={p.footageLink} onSave={(v) => api.update(p.id, { footageLink: v })} className="text-[13px] text-accent2 flex-1 min-w-0" placeholder="+ ссылка на файлы" />
-              {p.footageLink && <a href={href(p.footageLink)} target="_blank" rel="noreferrer" className="text-[13px] text-sub px-2">↗</a>}
+              <ExtLink to={p.footageLink} />
             </div>
           </div>
 
           <div className="flex items-center justify-between">
-            <Button variant="ghost" className="text-[13px]" onClick={() => api.update(p.id, { archived: !p.archived })}>
-              {p.archived ? "↩ Вернуть из архива" : "В архив"}
-            </Button>
+            <IconButton icon="archive" label={p.archived ? "Вернуть из архива" : "В архив"} tone={p.archived ? "#D9A03B" : undefined} onClick={() => api.update(p.id, { archived: !p.archived })} />
             <DeleteButton what="проект" onDelete={() => api.remove(p.id)} />
           </div>
         </div>
@@ -270,7 +271,7 @@ function Leads() {
         )}
       </Card>
 
-      <Button onClick={() => setAdding((s) => !s)}>{adding ? "Закрыть" : "+ Лид"}</Button>
+      <div className="flex justify-end"><AddButton open={adding} label="Новый лид" onClick={() => setAdding((s) => !s)} /></div>
 
       {adding && (
         <AddLead
@@ -295,7 +296,7 @@ function Leads() {
         {shown.map((o) => (
           <LeadCard key={o.id} o={o} niches={niches} open={openId === o.id} onToggle={() => setOpenId(openId === o.id ? null : o.id)} />
         ))}
-        {shown.length === 0 && <Empty icon="📮" title="Нет лидов" hint="Заноси каналы, которым пишешь — статус и конверсия посчитаются сами." />}
+        {shown.length === 0 && <Empty icon="chat" title="Нет лидов" />}
       </div>
     </div>
   );
@@ -387,7 +388,7 @@ function LeadCard({ o, niches, open, onToggle }) {
             <Label>Канал</Label>
             <div className="flex items-center gap-2">
               <EditableText value={o.channel} onSave={(v) => api.update(o.id, { channel: v })} className="text-[13px] text-accent2 flex-1 min-w-0" placeholder="+ ссылка" />
-              {o.channel && <a href={href(o.channel)} target="_blank" rel="noreferrer" className="text-[13px] text-sub px-2">↗</a>}
+              <ExtLink to={o.channel} />
             </div>
           </div>
           <div className="flex flex-col gap-1">
@@ -400,7 +401,7 @@ function LeadCard({ o, niches, open, onToggle }) {
           </div>
           <div className="flex items-center justify-between gap-2">
             <Button variant="ok" className="text-[13px]" onClick={() => leadToProject(o)}>
-              {projectsCount ? "+ Ещё проект" : "→ Создать проект"}
+              <span className="flex items-center gap-2"><Icon name="projects" size={16} />{projectsCount ? "Ещё проект" : "Проект"}</span>
             </Button>
             <DeleteButton what="лида" onDelete={() => api.remove(o.id)} />
           </div>

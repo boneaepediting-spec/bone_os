@@ -2,7 +2,8 @@
 import React, { useMemo, useState } from "react";
 import CONFIG from "../config";
 import { useStore } from "../store";
-import { Card, PageHeader, Chip, Badge, Segmented, Empty, EditableText, DeleteButton, Button, AutoTextarea, field, fieldSm, href, useFlash } from "../ui";
+import { Card, PageHeader, Chip, Badge, Segmented, Empty, EditableText, DeleteButton, Button, AutoTextarea, field, fieldSm, href, useFlash, AddButton, ExtLink } from "../ui";
+import { Icon } from "../icons";
 import { newContent } from "../lib/domain";
 
 export default function Library() {
@@ -28,7 +29,7 @@ function References() {
 
   return (
     <div className="flex flex-col gap-3">
-      <Button onClick={() => setAdding((s) => !s)}>{adding ? "Закрыть" : "+ Референс"}</Button>
+      <div className="flex justify-end"><AddButton open={adding} label="Новый референс" onClick={() => setAdding((s) => !s)} /></div>
       {adding && <AddReference onAdd={(item) => { api.add(item); setAdding(false); }} />}
 
       <div className="flex gap-1.5 overflow-x-auto no-scrollbar">
@@ -55,14 +56,14 @@ function References() {
             <EditableText value={i.note} onSave={(v) => api.update(i.id, { note: v })} className="text-[13px] text-sub" placeholder="+ как это сделано" multiline />
             {i.link && (
               <a href={href(i.link)} target="_blank" rel="noreferrer" className="text-[13px] text-accent2 truncate">
-                {i.link.replace(/^https?:\/\//, "")} ↗
+                {i.link.replace(/^https?:\/\//, "")}
               </a>
             )}
             <ToIdea item={i} />
           </Card>
         ))}
       </div>
-      {shown.length === 0 && <Empty icon="✨" title="Пусто" hint="Увидел крутой приём — закинь ссылку с таймкодом и пометь, что в нём цепляет." />}
+      {shown.length === 0 && <Empty icon="sparkle" title="Пусто" />}
     </div>
   );
 }
@@ -80,7 +81,7 @@ function ToIdea({ item }) {
       }}
       className={`text-[13px] py-2 rounded-lg ${flash ? "bg-ok/20 text-ok" : "bg-accent/10 text-accent2"}`}
     >
-      {flash ? "✓ Добавлено в идеи" : "Хочу применить → в идеи"}
+      <span className="flex items-center justify-center gap-2"><Icon name={flash ? "check" : "idea"} size={16} />{flash ? "Добавлено" : "В идеи"}</span>
     </button>
   );
 }
@@ -145,7 +146,7 @@ function Resources() {
   return (
     <div className="flex flex-col gap-3">
       <input placeholder="Поиск по названию и тексту…" value={query} onChange={(e) => setQuery(e.target.value)} className={field} />
-      <Button onClick={() => setAdding((s) => !s)}>{adding ? "Закрыть" : "+ Ресурс"}</Button>
+      <div className="flex justify-end -mt-1"><AddButton open={adding} label="Новый ресурс" onClick={() => setAdding((s) => !s)} /></div>
 
       {adding && (
         <AddResource
@@ -163,7 +164,7 @@ function Resources() {
         {usedTypes.map(([t, n]) => (
           <Chip key={t} active={type === t} onClick={() => setType(t)}>{t} {n}</Chip>
         ))}
-        <Chip onClick={() => setManage((s) => !s)}>⚙</Chip>
+        <Chip onClick={() => setManage((s) => !s)} aria-label="Категории"><Icon name="settings" size={15} /></Chip>
       </div>
 
       {manage && (
@@ -214,7 +215,7 @@ function Resources() {
                           {allTypes.map((t) => <option key={t}>{t}</option>)}
                         </select>
                         <EditableText value={r.link} onSave={(v) => api.update(r.id, { link: v })} className="text-[13px] text-accent2 flex-1 min-w-0" placeholder="+ ссылка" />
-                        {r.link && <a href={href(r.link)} target="_blank" rel="noreferrer" className="text-[13px] text-sub px-1">↗</a>}
+                        <ExtLink to={r.link} />
                       </div>
                     </div>
                   )}
@@ -224,7 +225,7 @@ function Resources() {
           </Card>
         ))}
         {filtered.length === 0 && (
-          <Empty icon="🧰" title={q ? "Ничего не нашлось" : "Пусто"} hint={q ? "Попробуй другое слово." : "Вставь конспект — категорию подскажу сам."} />
+          <Empty icon="book" title={q ? "Ничего не нашлось" : "Пусто"} />
         )}
       </div>
     </div>

@@ -1,7 +1,7 @@
 /* Bone OS — каркас: навигация, статус синхронизации, обработка ошибок */
 import React, { useEffect, useState } from "react";
 import { StoreProvider, useStore } from "./store";
-import { ConfirmProvider, BoneLogo } from "./ui";
+import { ConfirmProvider, BoneLogo, SectionContext } from "./ui";
 import Today from "./screens/Today";
 import Content from "./screens/Content";
 import Clients from "./screens/Clients";
@@ -10,16 +10,17 @@ import Telegram from "./screens/Telegram";
 import Library from "./screens/Library";
 import Brand from "./screens/Brand";
 import { AuthGate } from "./screens/Login";
+import { Icon, IconTile, SECTIONS } from "./icons";
 
 const TABS = [
-  { id: "today", label: "Сегодня", icon: "◉", Screen: Today, main: true },
-  { id: "content", label: "Контент", icon: "▦", Screen: Content, main: true },
-  { id: "clients", label: "Клиенты", icon: "◆", Screen: Clients, main: true },
-  { id: "money", label: "Деньги", icon: "$", Screen: Money, main: true },
-  { id: "telegram", label: "Telegram", icon: "✈", Screen: Telegram },
-  { id: "library", label: "Библиотека", icon: "✦", Screen: Library },
-  { id: "brand", label: "Бренд", icon: "🦴", Screen: Brand },
-];
+  { id: "today", label: "Сегодня", Screen: Today, main: true },
+  { id: "content", label: "Контент", Screen: Content, main: true },
+  { id: "clients", label: "Клиенты", Screen: Clients, main: true },
+  { id: "money", label: "Деньги", Screen: Money, main: true },
+  { id: "telegram", label: "Telegram", Screen: Telegram },
+  { id: "library", label: "Библиотека", Screen: Library },
+  { id: "brand", label: "Бренд", Screen: Brand },
+].map((t) => ({ ...t, ...SECTIONS[t.id] }));
 
 const tabFromHash = () => {
   const id = window.location.hash.replace("#", "");
@@ -41,7 +42,7 @@ function useTab() {
   return [tab, go];
 }
 
-function SyncStatus() {
+function SyncStatus({ compact = false }) {
   const { status, lastSavedAt, reconnect } = useStore();
   const [busy, setBusy] = useState(false);
   const [, tick] = useState(0);
@@ -66,10 +67,11 @@ function SyncStatus() {
       type="button"
       onClick={async () => { if (status === "offline") { setBusy(true); await reconnect(); setBusy(false); } }}
       className="flex items-center gap-2 px-3 py-2 rounded-lg text-left"
-      title={status === "offline" ? "Нажми, чтобы переподключиться" : ""}
+      title={text}
+      aria-label={text}
     >
       <span className="w-2 h-2 rounded-full flex-shrink-0" style={{ background: cfg.color, boxShadow: `0 0 8px ${cfg.color}` }} />
-      <span className="text-[12px] text-mute">{text}</span>
+      {!compact && <span className="text-[12px] text-mute">{text}</span>}
     </button>
   );
 }
@@ -83,13 +85,12 @@ function CloudWarning() {
 
   return (
     <div className={`rounded-2xl p-4 border mb-4 ${local ? "bg-warn/10 border-warn/30" : "bg-bad/10 border-bad/30"}`}>
-      <div className={`text-[14px] font-semibold ${local ? "text-warn" : "text-bad"}`}>
+      <div className={`flex items-center gap-2 text-[14px] font-semibold ${local ? "text-warn" : "text-bad"}`}>
+        <Icon name="alert" size={16} />
         {local ? "Облако не подключено" : "База не отвечает"}
       </div>
-      <p className="text-[13px] text-sub mt-1 leading-relaxed">
-        {local
-          ? "Нет ключей Supabase — данные живут только в этом браузере. Добавь VITE_SUPABASE_URL и VITE_SUPABASE_ANON_KEY в настройки Vercel и сделай Redeploy."
-          : "Проект Supabase мог уснуть. Изменения сохраняются в браузере и уйдут в облако, когда связь вернётся — данные в базе не затрутся."}
+      <p className="text-[13px] text-sub mt-1">
+        {local ? "Данные только в этом браузере." : "Сохраняю в браузере — отправлю, когда связь вернётся."}
       </p>
       <div className="flex gap-2 mt-3">
         {!local && (
@@ -125,16 +126,17 @@ function Shell() {
   return (
     <div className="min-h-screen md:flex" style={{ background: "radial-gradient(120% 80% at 15% 0%, #150A24 0%, #0F0518 55%)" }}>
       {/* Боковое меню на компьютере */}
-      <nav className="hidden md:flex flex-col w-56 flex-shrink-0 sticky top-0 h-screen border-r border-line px-3 py-7">
+      <nav className="hidden md:flex flex-col gap-1 w-60 flex-shrink-0 sticky top-0 h-screen border-r border-line px-3 py-7">
         <div className="px-3 mb-7"><BoneLogo height={24} /></div>
         {TABS.map((t, i) => (
           <React.Fragment key={t.id}>
             {i === 4 && <div className="h-px bg-line mx-3 my-3" />}
             <button
               onClick={() => go(t.id)}
-              className={`flex items-center gap-2.5 px-3 py-2 rounded-lg text-[14px] text-left ${tab === t.id ? "bg-accent text-white font-semibold" : "text-sub hover:bg-white/[0.04]"}`}
+              className={`flex items-center gap-3 px-2.5 py-2 rounded-xl text-[15px] text-left ${tab === t.id ? "text-ink" : "text-sub hover:bg-white/[0.04]"}`}
+              style={tab === t.id ? { background: `${t.tone}22` } : undefined}
             >
-              <span className="w-4 text-center text-[13px] opacity-80">{t.icon}</span>
+              <IconTile name={t.icon} tone={t.tone} size={32} />
               {t.label}
             </button>
           </React.Fragment>
@@ -147,10 +149,12 @@ function Shell() {
         className="flex-1 w-full max-w-xl md:max-w-3xl mx-auto px-4 md:px-10 pb-32 md:pb-16"
         style={{ paddingTop: "max(20px, env(safe-area-inset-top))" }}
       >
-        <div className="md:hidden flex justify-end -mt-1 mb-1"><SyncStatus /></div>
+        <div className="md:hidden flex justify-end -mt-1 -mb-2"><SyncStatus compact /></div>
         <CloudWarning />
         <div key={tab} className="animate-rise md:pt-8">
-          <Screen go={go} />
+          <SectionContext.Provider value={tab}>
+            <Screen go={go} />
+          </SectionContext.Provider>
         </div>
       </main>
 
@@ -158,9 +162,9 @@ function Shell() {
       <div className="md:hidden fixed bottom-0 inset-x-0 z-40 flex justify-center px-3" style={{ paddingBottom: "max(12px, env(safe-area-inset-bottom))" }}>
         <div className="flex gap-1 p-1.5 rounded-2xl w-full max-w-md bg-panel/80 backdrop-blur-xl border border-line">
           {TABS.filter((t) => t.main).map((t) => (
-            <NavButton key={t.id} active={tab === t.id} icon={t.icon} label={t.label} onClick={() => go(t.id)} />
+            <NavButton key={t.id} active={tab === t.id} icon={t.icon} tone={t.tone} label={t.label} onClick={() => go(t.id)} />
           ))}
-          <NavButton active={!current.main || moreOpen} icon="⋯" label="Ещё" onClick={() => setMoreOpen(true)} />
+          <NavButton active={!current.main || moreOpen} icon={current.main ? "more" : current.icon} tone={current.main ? "#9146FF" : current.tone} label="Ещё" onClick={() => setMoreOpen(true)} />
         </div>
       </div>
 
@@ -177,10 +181,11 @@ function Shell() {
                 <button
                   key={t.id}
                   onClick={() => { go(t.id); setMoreOpen(false); }}
-                  className={`flex items-center gap-3 px-4 py-3.5 rounded-xl border border-line ${tab === t.id ? "bg-accent text-white" : "bg-field text-sub"}`}
+                  className="flex items-center gap-3 px-3 py-3 rounded-xl border border-line bg-field text-ink"
+                  style={tab === t.id ? { background: `${t.tone}22`, borderColor: `${t.tone}55` } : undefined}
                 >
-                  <span className="text-[16px]">{t.icon}</span>
-                  <span className="text-[14px] font-medium">{t.label}</span>
+                  <IconTile name={t.icon} tone={t.tone} size={34} />
+                  <span className="text-[15px]">{t.label}</span>
                 </button>
               ))}
             </div>
@@ -191,14 +196,16 @@ function Shell() {
   );
 }
 
-function NavButton({ active, icon, label, onClick }) {
+function NavButton({ active, icon, tone, label, onClick }) {
   return (
     <button
       onClick={onClick}
-      className={`flex-1 flex flex-col items-center gap-0.5 py-2 rounded-xl ${active ? "bg-accent text-white" : "text-sub"}`}
+      aria-label={label}
+      className="flex-1 flex flex-col items-center gap-1 py-2 rounded-xl"
+      style={{ color: active ? tone : "#6B6478", background: active ? `${tone}1F` : "transparent" }}
     >
-      <span className="text-[15px] leading-none">{icon}</span>
-      <span className={`text-[10px] ${active ? "font-semibold" : ""}`}>{label}</span>
+      <Icon name={icon} size={22} />
+      <span className="text-[10px]">{label}</span>
     </button>
   );
 }
