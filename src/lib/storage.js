@@ -122,12 +122,24 @@ export async function getSession() {
 
 export function onAuthChange(cb) {
   if (!supabase) return () => {};
-  const { data } = supabase.auth.onAuthStateChange((_event, session) => cb(session));
+  const { data } = supabase.auth.onAuthStateChange((event, session) => cb(session, event));
   return () => data.subscription.unsubscribe();
 }
 
 export async function signIn(email, password) {
   const { error } = await supabase.auth.signInWithPassword({ email, password });
+  return error ? error.message : null;
+}
+
+/* Письмо со ссылкой для сброса пароля. Ссылка ведёт обратно на этот же сайт —
+   адрес должен быть в Supabase → Authentication → URL Configuration → Redirect URLs. */
+export async function sendPasswordReset(email) {
+  const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo: window.location.origin });
+  return error ? error.message : null;
+}
+
+export async function setNewPassword(password) {
+  const { error } = await supabase.auth.updateUser({ password });
   return error ? error.message : null;
 }
 

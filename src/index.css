@@ -54,3 +54,13 @@ input[type=number] { -moz-appearance: textfield; }
 @media (max-width: 767px) {
   input, textarea, select { font-size: 16px !important; }
 }
+
+/* Автозаполнение Safari/Chrome: без жёлтой подложки, в цветах приложения */
+input:-webkit-autofill,
+input:-webkit-autofill:hover,
+input:-webkit-autofill:focus {
+  -webkit-text-fill-color: #F5F3F7;
+  -webkit-box-shadow: 0 0 0 1000px #0F0518 inset;
+  caret-color: #F5F3F7;
+  transition: background-color 9999s ease-out;
+}
