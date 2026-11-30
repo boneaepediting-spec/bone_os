@@ -2,7 +2,7 @@
 import React, { useRef, useState } from "react";
 import CONFIG from "../config";
 import { useStore } from "../store";
-import { Card, PageHeader, SectionTitle, BoneLogo, EditableText, NumInput, Button, useConfirm, fieldSm } from "../ui";
+import { Card, PageHeader, SectionTitle, BoneLogo, EditableText, NumInput, Button, Ring, useConfirm, fieldSm } from "../ui";
 import { pillarsWith } from "../lib/domain";
 import { Icon } from "../icons";
 import { cloudEnabled, runServerTask, signOut } from "../lib/storage";
@@ -26,17 +26,19 @@ const RETIRED = {
 
 export default function Brand() {
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-4">
       <PageHeader title="Бренд" />
 
-      {/* Лого + соцсети */}
-      <div className="grid gap-4 lg:grid-cols-2 lg:gap-6">
-        <Card className="p-8 flex flex-col items-center justify-center gap-3">
+      {/* Кирпичики: колонки сами выравниваются по высоте, без пустых мест */}
+      <div className="columns-1 lg:columns-2 gap-4">
+        <Brick>
+        <Card className="p-6 flex flex-col items-center justify-center gap-3">
           <BoneLogo height={40} showTagline />
           <a href={`https://${CONFIG.website}`} target="_blank" rel="noreferrer" className="text-[13px] text-accent2">{CONFIG.website}</a>
           <p className="text-[13px] text-sub text-center max-w-sm mt-1">{CONFIG.brand.vision}</p>
         </Card>
-        <Col>
+        </Brick>
+        <Brick>
           <SectionTitle icon="link">Соцсети</SectionTitle>
           <Card className="divide-y divide-white/[0.05]">
             {CONFIG.social.map((s) => (
@@ -46,13 +48,11 @@ export default function Brand() {
               </a>
             ))}
           </Card>
-        </Col>
-      </div>
-
-      {/* Рубрики + шрифты и правила */}
-      <div className="grid gap-4 lg:grid-cols-2 lg:gap-6 lg:items-start">
-        <Col><Pillars /></Col>
-        <Col>
+        </Brick>
+        <Brick>
+          <Pillars />
+        </Brick>
+        <Brick>
           <SectionTitle icon="type">Типографика</SectionTitle>
           <Card className="p-4 flex flex-col gap-3">
             {[
@@ -62,14 +62,13 @@ export default function Brand() {
               { label: "Акцент", value: CONFIG.typography.accent, sample: CONFIG.tagline, cls: "text-[16px] italic", font: "'Playfair Display', serif" },
             ].map((t) => (
               <div key={t.label} className="flex flex-col gap-1 pb-3 border-b border-white/[0.05] last:border-0 last:pb-0">
-                <div className="flex justify-between gap-3 text-[11px]">
-                  <span className="uppercase tracking-wider text-mute">{t.label}</span>
-                  <span className="text-sub text-right">{t.value}</span>
-                </div>
+                <span className="uppercase tracking-wider text-mute text-[11px]">{t.label}</span>
                 <span className={`text-ink ${t.cls}`} style={t.font ? { fontFamily: t.font } : undefined}>{t.sample}</span>
               </div>
             ))}
           </Card>
+        </Brick>
+        <Brick>
           <SectionTitle icon="flag">Правила логотипа</SectionTitle>
           <Card className="p-4 flex flex-col gap-2">
             {CONFIG.logoRules.map((rule, i) => (
@@ -79,24 +78,23 @@ export default function Brand() {
               </div>
             ))}
           </Card>
-        </Col>
+        </Brick>
+        <Brick>
+          <SectionTitle icon="palette">Цвета</SectionTitle>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            {[...CONFIG.brandColors.primary, ...CONFIG.brandColors.secondary].map((c) => <Swatch key={c.hex} color={c} />)}
+          </div>
+        </Brick>
+        {cloudEnabled && <Brick><Automation /></Brick>}
+        <Brick><Backup /></Brick>
       </div>
 
-      {/* Цвета — во всю ширину */}
-      <Col>
-        <SectionTitle icon="palette">Цвета</SectionTitle>
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
-          {[...CONFIG.brandColors.primary, ...CONFIG.brandColors.secondary].map((c) => <Swatch key={c.hex} color={c} />)}
-        </div>
-      </Col>
-
-      {/* Автоматика + данные */}
-      <div className="grid gap-4 lg:grid-cols-2 lg:gap-6 lg:items-start">
-        {cloudEnabled && <Col><Automation /></Col>}
-        <Col><Backup /></Col>
-      </div>
     </div>
   );
+}
+
+function Brick({ children }) {
+  return <div className="break-inside-avoid mb-4 flex flex-col gap-3">{children}</div>;
 }
 
 function Col({ children }) {
@@ -114,7 +112,7 @@ function Pillars() {
 
   return (
     <>
-      <SectionTitle right={<span className={`num text-[12px] ${total === 100 ? "text-mute" : "text-warn"}`}>план {total}%</span>}>
+      <SectionTitle icon="layers" right={<span className={`num text-[12px] ${total === 100 ? "text-mute" : "text-warn"}`}>факт · план {total}%</span>}>
         Рубрики контента
       </SectionTitle>
       <Card className="p-4 flex flex-col gap-4">
@@ -124,14 +122,16 @@ function Pillars() {
           </div>
         )}
         {pillars.map((p) => (
-          <div key={p.id} className="flex flex-col gap-1">
-            <div className="flex items-center gap-2.5">
-              <span className="w-2.5 h-2.5 rounded-full flex-shrink-0" style={{ background: p.color }} />
-              <EditableText value={p.name} onSave={(v) => setPillar(p.id, { name: v || p.name })} className="text-[15px] font-medium text-ink flex-1" />
-              <span className="num text-[12px] text-mute">факт {share(p.id)}% · план</span>
-              <NumInput value={p.target} onCommit={(v) => setPillar(p.id, { target: Number(v) || 0 })} className={`${fieldSm} w-12 text-right text-ink`} />
+          <div key={p.id} className="flex items-center gap-3">
+            <Ring value={share(p.id) / 100} tone={p.color} label={share(p.id)} size={44} />
+            <div className="flex-1 min-w-0">
+              <EditableText value={p.name} onSave={(v) => setPillar(p.id, { name: v || p.name })} className="text-[15px] font-medium text-ink" />
+              <EditableText value={p.desc} onSave={(v) => setPillar(p.id, { desc: v })} className="block text-[12px] text-mute truncate" placeholder="+ что сюда относится" />
             </div>
-            <EditableText value={p.desc} onSave={(v) => setPillar(p.id, { desc: v })} className="text-[13px] text-mute pl-5" placeholder="+ что сюда относится" />
+            <div className="flex items-center gap-1 flex-shrink-0">
+              <NumInput value={p.target} onCommit={(v) => setPillar(p.id, { target: Number(v) || 0 })} className={`${fieldSm} w-12 text-right text-ink`} />
+              <span className="text-[12px] text-mute">%</span>
+            </div>
           </div>
         ))}
       </Card>
