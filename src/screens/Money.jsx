@@ -3,7 +3,7 @@
 import React, { useMemo, useState } from "react";
 import CONFIG from "../config";
 import { useStore, useMoney } from "../store";
-import { Card, PageHeader, Segmented, Empty, Label, NumInput, Chip, fieldSm } from "../ui";
+import { Card, PageHeader, Segmented, Empty, Label } from "../ui";
 import { parseDay, MONTHS_SHORT } from "../lib/dates";
 import { isPaid, sumByCurrency, fmtMoney } from "../lib/domain";
 
@@ -141,36 +141,6 @@ export default function Money() {
         <Empty icon="coin" title="За этот период оплат нет" />
       )}
 
-      <Rates />
     </div>
-  );
-}
-
-function Rates() {
-  const { data, setRate, setObjectField } = useStore();
-  const { ratesPLN, baseCurrency } = data.settings;
-  const list = CONFIG.clientCurrencies.filter((c) => c !== "PLN" && c !== "Другое");
-
-  return (
-    <Card className="p-4 flex flex-col gap-3">
-      <div className="flex items-center justify-between gap-2">
-        <span className="text-[14px] font-medium text-ink">Курсы</span>
-        <span className="text-[12px] text-mute">zł за 1</span>
-      </div>
-      <div className="grid grid-cols-3 gap-2">
-        {list.map((c) => (
-          <label key={c} className="flex flex-col gap-1">
-            <Label>{c}</Label>
-            <NumInput value={ratesPLN[c] ?? ""} placeholder="—" onCommit={(v) => setRate(c, v)} className={`${fieldSm} w-full text-ink`} />
-          </label>
-        ))}
-      </div>
-      <div className="flex items-center gap-2 flex-wrap">
-        <span className="text-[13px] text-sub">Считать в</span>
-        {["USD", "EUR", "PLN"].map((c) => (
-          <Chip key={c} active={baseCurrency === c} onClick={() => setObjectField("settings", "baseCurrency", c)}>{c}</Chip>
-        ))}
-      </div>
-    </Card>
   );
 }
