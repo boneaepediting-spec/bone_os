@@ -28,12 +28,13 @@ export default function Today({ go }) {
 
   /* Контент: просрочено + ближайшие 7 дней + начатое без даты */
   const planned = content
-    .filter((c) => !isPublished(c) && c.date)
+    .filter((c) => !isPublished(c) && c.date && c.status !== "Идея")
     .map((c) => ({ c, days: daysFromToday(c.date) }))
     .filter((x) => x.days !== null && x.days <= 6)
     .sort((a, b) => a.days - b.days);
   const undated = content.filter((c) => !isPublished(c) && !c.date && c.status !== "Идея");
-  const ideas = content.filter((c) => c.status === "Идея" && !c.date);
+  // Идея — ещё не план, даже если ей когда-то поставили дату
+  const ideas = content.filter((c) => c.status === "Идея");
 
   /* Неделя */
   const weekStart = startOfWeek();
@@ -55,6 +56,8 @@ export default function Today({ go }) {
     <div className="flex flex-col gap-4">
       <PageHeader title="Сегодня" subtitle={fmtToday()} />
 
+      <div className="grid gap-4 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)] lg:gap-6 lg:items-start">
+      <div className="flex flex-col gap-4 min-w-0">
       <NextVideo
         c={nextVideo}
         pillar={nextVideo && pillars.find((p) => p.id === nextVideo.pillarId)}
@@ -105,6 +108,8 @@ export default function Today({ go }) {
         </>
       )}
 
+      </div>
+      <div className="flex flex-col gap-4 min-w-0">
       {/* Клиенты */}
       {(urgent.length > 0 || awaiting.length > 0) && (
         <>
@@ -167,6 +172,8 @@ export default function Today({ go }) {
           );
         })}
       </Card>
+      </div>
+      </div>
     </div>
   );
 }
