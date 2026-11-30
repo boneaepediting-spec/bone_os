@@ -409,3 +409,36 @@ export function useFlash(ms = 1400) {
   useEffect(() => () => clearTimeout(t.current), []);
   return [on, () => { setOn(true); clearTimeout(t.current); t.current = setTimeout(() => setOn(false), ms); }];
 }
+
+/* Кольцо прогресса: value 0..1, внутри цифра или галочка */
+export function Ring({ value = 0, size = 56, tone = "#9146FF", label, done }) {
+  const r = (size - 6) / 2;
+  const c = 2 * Math.PI * r;
+  const v = Math.max(0, Math.min(1, value));
+  return (
+    <span className="relative inline-flex items-center justify-center flex-shrink-0" style={{ width: size, height: size }}>
+      <svg width={size} height={size} className="absolute inset-0 -rotate-90" aria-hidden="true">
+        <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="rgba(255,255,255,0.08)" strokeWidth="5" />
+        <circle
+          cx={size / 2} cy={size / 2} r={r} fill="none" stroke={done ? "#3D9A5C" : tone} strokeWidth="5" strokeLinecap="round"
+          strokeDasharray={c} strokeDashoffset={c * (1 - v)} style={{ transition: "stroke-dashoffset .4s" }}
+        />
+      </svg>
+      {done ? <Icon name="check" size={size * 0.38} color="#3D9A5C" stroke={2.4} /> : <span className="num text-ink" style={{ fontSize: size * 0.26 }}>{label}</span>}
+    </span>
+  );
+}
+
+/* Плитка-цифра для дашборда */
+export function StatTile({ icon, tone, value, label, onClick }) {
+  const Tag = onClick ? "button" : "div";
+  return (
+    <Tag onClick={onClick} className="rounded-2xl border border-white/[0.06] bg-card p-4 flex flex-col gap-3 text-left min-w-0">
+      <IconTile name={icon} tone={tone} size={34} />
+      <div className="min-w-0">
+        <div className="num text-[26px] leading-none text-ink truncate">{value}</div>
+        <div className="text-[12px] text-sub mt-1.5 truncate">{label}</div>
+      </div>
+    </Tag>
+  );
+}
