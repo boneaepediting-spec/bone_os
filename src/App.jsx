@@ -1,7 +1,7 @@
 /* Bone OS — каркас: навигация, статус синхронизации, обработка ошибок */
 import React, { useEffect, useState } from "react";
 import { StoreProvider, useStore } from "./store";
-import { ConfirmProvider, BoneLogo, SectionContext } from "./ui";
+import { ConfirmProvider, BoneLogo, BoneIcon, SectionContext } from "./ui";
 import Today from "./screens/Today";
 import Content from "./screens/Content";
 import Clients from "./screens/Clients";
@@ -13,7 +13,7 @@ import { AuthGate } from "./screens/Login";
 import { Icon, IconTile, SECTIONS } from "./icons";
 
 const TABS = [
-  { id: "today", label: "Сегодня", Screen: Today, main: true },
+  { id: "today", label: "Сегодня", Screen: Today, main: true, wide: true },
   { id: "content", label: "Контент", Screen: Content, main: true },
   { id: "clients", label: "Клиенты", Screen: Clients, main: true },
   { id: "money", label: "Деньги", Screen: Money, main: true },
@@ -124,34 +124,41 @@ function Shell() {
   const Screen = current.Screen;
 
   return (
-    <div className="min-h-screen md:flex" style={{ background: "radial-gradient(120% 80% at 15% 0%, #150A24 0%, #0F0518 55%)" }}>
-      {/* Боковое меню на компьютере */}
-      <nav className="hidden md:flex flex-col gap-1 w-60 flex-shrink-0 sticky top-0 h-screen border-r border-line px-3 py-7">
-        <div className="px-3 mb-7"><BoneLogo height={24} /></div>
-        {TABS.map((t, i) => (
-          <React.Fragment key={t.id}>
-            {i === 4 && <div className="h-px bg-line mx-3 my-3" />}
-            <button
-              onClick={() => go(t.id)}
-              className={`flex items-center gap-3 px-2.5 py-2 rounded-xl text-[15px] text-left ${tab === t.id ? "text-ink" : "text-sub hover:bg-white/[0.04]"}`}
-              style={tab === t.id ? { background: `${t.tone}22` } : undefined}
-            >
-              <IconTile name={t.icon} tone={t.tone} size={32} />
-              {t.label}
-            </button>
-          </React.Fragment>
-        ))}
-        <div className="mt-auto pt-3 border-t border-line"><SyncStatus /></div>
-      </nav>
+    <div className="min-h-screen" style={{ background: "radial-gradient(120% 80% at 15% 0%, #150A24 0%, #0F0518 55%)" }}>
+      {/* Верхнее меню на компьютере */}
+      <header className="hidden md:block sticky top-0 z-40 border-b border-line bg-bg/80 backdrop-blur-xl">
+        <div className="max-w-6xl mx-auto px-6 lg:px-8 h-16 flex items-center gap-3 lg:gap-6">
+          <span className="lg:hidden"><BoneIcon size={24} /></span>
+          <span className="hidden lg:block"><BoneLogo height={22} /></span>
+          <nav className="flex items-center gap-1 flex-1 min-w-0 overflow-x-auto no-scrollbar">
+            {TABS.map((t, i) => (
+              <React.Fragment key={t.id}>
+                {i === 4 && <span className="w-px h-6 bg-line mx-2 flex-shrink-0" />}
+                <button
+                  onClick={() => go(t.id)}
+                  title={t.label}
+                  aria-label={t.label}
+                  className={`flex items-center gap-2 pl-1.5 ${t.main ? "pr-3" : "pr-1.5 lg:pr-3"} py-1.5 rounded-xl text-[14px] whitespace-nowrap ${tab === t.id ? "text-ink" : "text-sub hover:bg-white/[0.04]"}`}
+                  style={tab === t.id ? { background: `${t.tone}22` } : undefined}
+                >
+                  <IconTile name={t.icon} tone={t.tone} size={28} />
+                  <span className={t.main ? "" : "hidden lg:inline"}>{t.label}</span>
+                </button>
+              </React.Fragment>
+            ))}
+          </nav>
+          <SyncStatus compact />
+        </div>
+      </header>
 
       {/* Содержимое */}
       <main
-        className="flex-1 w-full max-w-xl md:max-w-3xl mx-auto px-4 md:px-10 pb-32 md:pb-16"
+        className={`w-full mx-auto px-4 md:px-8 pb-32 md:pb-16 ${current.wide ? "max-w-xl md:max-w-6xl" : "max-w-xl md:max-w-3xl"}`}
         style={{ paddingTop: "max(20px, env(safe-area-inset-top))" }}
       >
         <div className="md:hidden flex justify-end -mt-1 -mb-2"><SyncStatus compact /></div>
         <CloudWarning />
-        <div key={tab} className="animate-rise md:pt-8">
+        <div key={tab} className="animate-rise md:pt-6">
           <SectionContext.Provider value={tab}>
             <Screen go={go} />
           </SectionContext.Provider>
