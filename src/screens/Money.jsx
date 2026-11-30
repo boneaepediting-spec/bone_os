@@ -69,7 +69,7 @@ export default function Money() {
 
   return (
     <div className="flex flex-col gap-4">
-      <PageHeader title="Деньги" subtitle="Считается из оплаченных проектов" />
+      <PageHeader title="Деньги" />
       <Segmented items={PERIODS} value={period} onChange={setPeriod} />
 
       <Card className="p-5 text-center">
@@ -138,7 +138,7 @@ export default function Money() {
 
 
       {paidIn.length === 0 && (
-        <Empty icon="💰" title="За этот период оплат нет" hint="Отметь оплату в карточке проекта — сумма появится здесь." />
+        <Empty icon="coin" title="За этот период оплат нет" />
       )}
 
       <Rates />
@@ -155,7 +155,7 @@ function Rates() {
     <Card className="p-4 flex flex-col gap-3">
       <div className="flex items-center justify-between gap-2">
         <span className="text-[14px] font-medium text-ink">Курсы</span>
-        <span className="text-[12px] text-mute">злотых за 1 единицу</span>
+        <span className="text-[12px] text-mute">zł за 1</span>
       </div>
       <div className="grid grid-cols-3 gap-2">
         {list.map((c) => (
@@ -171,7 +171,6 @@ function Rates() {
           <Chip key={c} active={baseCurrency === c} onClick={() => setObjectField("settings", "baseCurrency", c)}>{c}</Chip>
         ))}
       </div>
-      <p className="text-[12px] text-mute">Суммы в валюте без курса показываются отдельно и не входят в итог.</p>
     </Card>
   );
 }

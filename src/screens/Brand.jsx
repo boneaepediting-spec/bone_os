@@ -4,6 +4,7 @@ import CONFIG from "../config";
 import { useStore } from "../store";
 import { Card, PageHeader, SectionTitle, BoneLogo, EditableText, NumInput, Button, useConfirm, fieldSm } from "../ui";
 import { pillarsWith } from "../lib/domain";
+import { Icon } from "../icons";
 import { cloudEnabled, runServerTask, signOut } from "../lib/storage";
 import { reloadStats } from "../lib/stats";
 
@@ -26,7 +27,7 @@ const RETIRED = {
 export default function Brand() {
   return (
     <div className="flex flex-col gap-4">
-      <PageHeader title="Бренд" subtitle="Активы bone.aep и настройки" />
+      <PageHeader title="Бренд" />
 
       <Card className="p-8 flex flex-col items-center gap-3">
         <BoneLogo height={40} showTagline />
@@ -35,22 +36,22 @@ export default function Brand() {
 
       <Pillars />
 
-      <SectionTitle>Соцсети</SectionTitle>
+      <SectionTitle icon="link">Соцсети</SectionTitle>
       <Card className="divide-y divide-white/[0.05]">
         {CONFIG.social.map((s) => (
           <a key={s.id} href={s.url} target="_blank" rel="noreferrer" className="flex items-center justify-between px-4 py-3">
             <span className="text-[14px] text-ink">{s.label}</span>
-            <span className="text-[13px] text-accent2">{s.handle} ↗</span>
+            <span className="text-[13px] text-accent2 flex items-center gap-1.5">{s.handle}<Icon name="link" size={14} /></span>
           </a>
         ))}
       </Card>
 
-      <SectionTitle>Цвета <span className="text-[12px] text-mute font-normal">· нажми, чтобы скопировать</span></SectionTitle>
+      <SectionTitle icon="palette">Цвета</SectionTitle>
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
         {[...CONFIG.brandColors.primary, ...CONFIG.brandColors.secondary].map((c) => <Swatch key={c.hex} color={c} />)}
       </div>
 
-      <SectionTitle>Типографика</SectionTitle>
+      <SectionTitle icon="type">Типографика</SectionTitle>
       <Card className="p-4 flex flex-col gap-3">
         {[
           { label: "Основной", value: CONFIG.typography.display, sample: "bone.aep — основной текст", cls: "text-[20px] font-medium tracking-tight" },
@@ -68,7 +69,7 @@ export default function Brand() {
         ))}
       </Card>
 
-      <SectionTitle>Правила логотипа</SectionTitle>
+      <SectionTitle icon="flag">Правила логотипа</SectionTitle>
       <Card className="p-4 flex flex-col gap-2">
         {CONFIG.logoRules.map((rule, i) => (
           <div key={i} className="flex gap-2.5 text-[13px]">
@@ -171,19 +172,16 @@ function Backup() {
 
   return (
     <>
-      <SectionTitle>Данные</SectionTitle>
+      <SectionTitle icon="archive">Данные</SectionTitle>
       <Card className="p-4 flex flex-col gap-3">
-        <p className="text-[13px] text-sub leading-relaxed">
-          Всё хранится в Supabase и копией в этом браузере. Бэкап — файл со всеми данными на случай, если что-то случится с базой.
-        </p>
         <div className="flex gap-2">
-          <Button className="flex-1" onClick={exportData}>↓ Скачать бэкап</Button>
-          <Button variant="outline" className="flex-1" onClick={() => fileRef.current?.click()}>↑ Загрузить</Button>
+          <Button className="flex-1 flex items-center justify-center gap-2" onClick={exportData}><Icon name="download" size={17} />Бэкап</Button>
+          <Button variant="outline" className="flex-1 flex items-center justify-center gap-2" onClick={() => fileRef.current?.click()}><Icon name="upload" size={17} />Загрузить</Button>
           <input ref={fileRef} type="file" accept="application/json,.json" onChange={onFile} className="hidden" />
         </div>
         {retired.length > 0 && (
           <p className="text-[12px] text-mute leading-relaxed">
-            Старые разделы убраны из интерфейса, но их записи не удалены и есть в бэкапе:{" "}
+            Сохранено в бэкапе:{" "}
             {retired.map((r) => `${r.label} (${r.n})`).join(", ")}.
           </p>
         )}
@@ -214,18 +212,15 @@ function Automation() {
 
   return (
     <>
-      <SectionTitle>Автоматика</SectionTitle>
+      <SectionTitle icon="refresh">Автоматика</SectionTitle>
       <Card className="p-4 flex flex-col gap-3">
-        <p className="text-[13px] text-sub leading-relaxed">
-          Каждое утро сервер обновляет просмотры YouTube по ссылкам в карточках роликов и присылает сводку в Telegram: горящие дедлайны, неоплаченное, ролики на ближайшие дни.
-        </p>
         <div className="flex gap-2 flex-wrap">
-          <Button variant="ghost" onClick={() => run("stats")}>{busy === "stats" ? "Обновляю…" : "Обновить просмотры"}</Button>
-          <Button variant="ghost" onClick={() => run("remind")}>{busy === "remind" ? "Отправляю…" : "Тест напоминания"}</Button>
+          <Button variant="ghost" className="flex items-center gap-2" onClick={() => run("stats")}><Icon name="eye" size={16} />{busy === "stats" ? "…" : "Просмотры"}</Button>
+          <Button variant="ghost" className="flex items-center gap-2" onClick={() => run("remind")}><Icon name="bell" size={16} />{busy === "remind" ? "…" : "Тест сводки"}</Button>
         </div>
         {msg && <p className="text-[13px] text-accent2 break-words">{msg}</p>}
         <div className="pt-3 border-t border-white/[0.05] flex justify-end">
-          <Button variant="quiet" onClick={signOut}>Выйти из аккаунта</Button>
+          <Button variant="quiet" className="flex items-center gap-2" onClick={signOut}><Icon name="logout" size={16} />Выйти</Button>
         </div>
       </Card>
     </>

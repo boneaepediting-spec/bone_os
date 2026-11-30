@@ -2,7 +2,8 @@
 import React, { useState } from "react";
 import CONFIG from "../config";
 import { useStore } from "../store";
-import { Card, PageHeader, Chip, Empty, EditableText, DeleteButton, Button, AutoTextarea, field, fieldSm } from "../ui";
+import { Card, PageHeader, Chip, Empty, EditableText, DeleteButton, Button, AutoTextarea, field, fieldSm, AddButton } from "../ui";
+import { Icon } from "../icons";
 import { today, fmtDay } from "../lib/dates";
 
 export default function Telegram() {
@@ -37,7 +38,7 @@ export default function Telegram() {
       <PageHeader
         title="Telegram"
         subtitle={`${published} опубликовано · ${drafts} в черновиках`}
-        action={<Button onClick={() => setAdding((s) => !s)}>{adding ? "Закрыть" : "+ Пост"}</Button>}
+        action={<AddButton open={adding} label="Новый пост" onClick={() => setAdding((s) => !s)} />}
       />
 
       {adding && (
@@ -54,7 +55,7 @@ export default function Telegram() {
           if (!n && filter !== t.id) return null;
           return <Chip key={t.id} active={filter === t.id} color={t.color} onClick={() => setFilter(t.id)}>{t.label} {n}</Chip>;
         })}
-        <Chip onClick={() => setManageTags((s) => !s)}>⚙</Chip>
+        <Chip onClick={() => setManageTags((s) => !s)} aria-label="Рубрики"><Icon name="settings" size={15} /></Chip>
       </div>
 
       {manageTags && (
@@ -131,7 +132,7 @@ export default function Telegram() {
             </Card>
           );
         })}
-        {shown.length === 0 && <Empty icon="✈" title="Постов нет" hint="Нажми «+ Пост» — напиши текст здесь, потом скопируешь в канал." />}
+        {shown.length === 0 && <Empty icon="send" title="Постов нет" />}
       </div>
     </div>
   );

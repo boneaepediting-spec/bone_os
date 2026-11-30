@@ -4,6 +4,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import CONFIG from "../config";
 import { Card, EditableText } from "../ui";
+import { Icon } from "../icons";
 import { uploadImage, imageUrl, deleteImage, isStoredImage } from "../lib/storage";
 
 /* Поддерживаем старый формат { hook, body, cta } */
@@ -56,7 +57,7 @@ export function ScriptButton({ item, onSave }) {
         onClick={() => setOpen(true)}
         className={`text-[13px] px-3 py-2 rounded-lg self-start border border-dashed ${has ? "border-accent/50 text-accent2 bg-accent/10" : "border-line text-mute"}`}
       >
-        {has ? <>✍ <span className="num">{words}</span> слов · <span className="num">{time}</span>{shots ? <> · <span className="num">{shots}</span> кадр.</> : null}</> : "✍ Сценарий и раскадровка"}
+        <span className="flex items-center gap-2"><Icon name="pencil" size={15} />{has ? <><span className="num">{words}</span> сл · <span className="num">{time}</span>{shots ? <> · <span className="num">{shots}</span> кадр.</> : null}</> : "Сценарий"}</span>
       </button>
       {open && (
         <ScriptModal

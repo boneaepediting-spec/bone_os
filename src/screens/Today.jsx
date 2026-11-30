@@ -2,7 +2,8 @@
 import React, { useState } from "react";
 import CONFIG from "../config";
 import { useStore, useMoney } from "../store";
-import { Card, PageHeader, SectionTitle, Badge, Progress, NumInput, BoneIcon, field, useFlash } from "../ui";
+import { Card, PageHeader, SectionTitle, Badge, Progress, NumInput, IconButton, field, useFlash } from "../ui";
+import { Icon, IconTile } from "../icons";
 import { today, toDay, startOfWeek, addDays, daysFromToday, dueLabel, fmtDay, fmtToday } from "../lib/dates";
 import {
   isPublished, isPaid, nextStatus, stepFor, statusPatch, weekFacts, sumByCurrency,
@@ -52,7 +53,7 @@ export default function Today({ go }) {
 
   return (
     <div className="flex flex-col gap-4">
-      <PageHeader title="Сегодня" subtitle={fmtToday()} action={<BoneIcon size={34} />} />
+      <PageHeader title="Сегодня" subtitle={fmtToday()} />
 
       <NextVideo
         c={nextVideo}
@@ -68,7 +69,7 @@ export default function Today({ go }) {
 
       {rest.length > 0 && (
         <>
-          <SectionTitle right={<button onClick={() => go("content")} className="text-[13px] text-accent2">План →</button>}>
+          <SectionTitle icon="list" right={<IconButton icon="chevron" label="Весь план" onClick={() => go("content")} />}>
             Дальше в плане
           </SectionTitle>
           <Card className="divide-y divide-white/[0.05]">
@@ -107,7 +108,7 @@ export default function Today({ go }) {
       {/* Клиенты */}
       {(urgent.length > 0 || awaiting.length > 0) && (
         <>
-          <SectionTitle right={<button onClick={() => go("clients")} className="text-[13px] text-accent2">Все →</button>}>
+          <SectionTitle icon="clients" right={<IconButton icon="chevron" label="Все клиенты" onClick={() => go("clients")} />}>
             Клиенты
           </SectionTitle>
           <Card className="divide-y divide-white/[0.05]">
@@ -141,7 +142,7 @@ export default function Today({ go }) {
       )}
 
       {/* Недельный ритм */}
-      <SectionTitle right={<span className="text-[12px] text-mute">считается сам</span>}>Эта неделя</SectionTitle>
+      <SectionTitle icon="calendar">Эта неделя</SectionTitle>
       <Card className="p-4 flex flex-col gap-3.5">
         {CONFIG.weeklyGoals.map((g) => {
           const target = Number(weeklyTargets[g.id]) || 0;
@@ -181,7 +182,7 @@ function NextVideo({ c, pillar, ideas, sinceLast, onAdvance, onPlan, onOpen }) {
   if (!c) {
     return (
       <Card className="p-5 bg-gradient-to-br from-accent/15 to-card border-accent/30">
-        <div className="text-[11px] uppercase tracking-wider text-accent2 mb-1">Следующий ролик</div>
+        <div className="flex items-center gap-2 text-[11px] uppercase tracking-wider text-accent2 mb-1"><Icon name="video" size={15} />Следующий ролик</div>
         <div className="text-[18px] font-medium text-ink">Ещё не выбран</div>
         <p className="text-[14px] text-sub mt-1 leading-relaxed">
           {gap} {ideas.length ? "Возьми одну идею на завтра — маленький ролик на 30–60 секунд." : "Запиши идею ниже — например, приём из последнего клиентского проекта."}
@@ -207,7 +208,7 @@ function NextVideo({ c, pillar, ideas, sinceLast, onAdvance, onPlan, onOpen }) {
   return (
     <Card className="p-5 bg-gradient-to-br from-accent/15 to-card border-accent/30">
       <div className="flex items-center justify-between gap-2 mb-1">
-        <span className="text-[11px] uppercase tracking-wider text-accent2">Следующий ролик</span>
+        <span className="flex items-center gap-2 text-[11px] uppercase tracking-wider text-accent2"><Icon name="video" size={15} />Следующий ролик</span>
         {c.date && (
           <span className={`text-[12px] ${days < 0 ? "text-bad" : days <= 1 ? "text-warn" : "text-sub"}`}>
             {days <= 1 ? dueLabel(days) : fmtDay(c.date)}
@@ -218,8 +219,8 @@ function NextVideo({ c, pillar, ideas, sinceLast, onAdvance, onPlan, onOpen }) {
         {pillar && <span className="w-2 h-2 rounded-full flex-shrink-0" style={{ background: pillar.color }} />}
         <span className="text-[18px] font-medium text-ink leading-snug">{c.title || "Без названия"}</span>
       </button>
-      <p className="text-[14px] text-sub mt-2">Шаг сейчас: {stepFor(c.status)}</p>
-      {gap && <p className="text-[12px] text-mute mt-1">{gap} Не обязательно идеально — главное выложить.</p>}
+      <p className="text-[14px] text-sub mt-2 flex items-center gap-2"><Icon name="arrow" size={15} />{stepFor(c.status)}</p>
+      {gap && <p className="text-[12px] text-mute mt-1 flex items-center gap-1.5"><Icon name="clock" size={13} />{gap}</p>}
       {next && (
         <button
           onClick={() => onAdvance(c, next)}
@@ -248,11 +249,11 @@ function QuickIdea({ onAdd }) {
         value={text}
         onChange={(e) => setText(e.target.value)}
         onKeyDown={(e) => { if (e.key === "Enter") submit(); }}
-        placeholder="Идея для ролика — запиши и забудь"
+        placeholder="Идея для ролика"
         className={field}
       />
-      <button onClick={submit} className={`px-4 rounded-xl font-semibold flex-shrink-0 ${flash ? "bg-ok text-white" : "bg-accent text-white"}`}>
-        {flash ? "✓" : "+"}
+      <button onClick={submit} aria-label="Добавить идею" className={`px-3.5 rounded-xl font-semibold flex-shrink-0 ${flash ? "bg-ok text-white" : "bg-accent text-white"}`}>
+        <Icon name={flash ? "check" : "plus"} size={20} stroke={2} />
       </button>
     </div>
   );

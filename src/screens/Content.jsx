@@ -2,7 +2,8 @@
 import React, { useState } from "react";
 import CONFIG from "../config";
 import { useStore } from "../store";
-import { Card, PageHeader, Chip, Badge, Segmented, Empty, EditableText, DeleteButton, Button, Label, field, href } from "../ui";
+import { Card, PageHeader, Chip, Badge, Segmented, Empty, EditableText, DeleteButton, Button, Label, AddButton, ExtLink, field } from "../ui";
+import { Icon } from "../icons";
 import { ScriptButton } from "./Script";
 import { useVideoStats, totalViews, fmtViews } from "../lib/stats";
 import { today, toDay, parseDay, daysFromToday, dueLabel, fmtDay, MONTHS, WEEKDAYS } from "../lib/dates";
@@ -51,7 +52,7 @@ export default function Content() {
       <PageHeader
         title="Контент"
         subtitle={`${counts.active} в работе · ${counts["Опубликовано"]} вышло`}
-        action={<Button onClick={() => setAdding((s) => !s)}>{adding ? "Закрыть" : "+ Ролик"}</Button>}
+        action={<AddButton open={adding} label="Новый ролик" onClick={() => setAdding((s) => !s)} />}
       />
 
       {adding && <AddForm pillars={pillars} onAdd={add} />}
@@ -90,7 +91,7 @@ export default function Content() {
               />
             ))}
             {sorted.length === 0 && (
-              <Empty icon="🎬" title="Пусто" hint="Нажми «+ Ролик» или запиши идею на экране «Сегодня»." />
+              <Empty icon="video" title="Пусто" />
             )}
           </div>
         </>
@@ -117,7 +118,6 @@ function AddForm({ pillars, onAdd }) {
         </select>
         <input type="date" value={f.date} onChange={(e) => setF({ ...f, date: e.target.value })} className={`${field} num`} />
       </div>
-      <p className="text-[12px] text-mute -mt-1">Без даты — сохранится как идея. С датой — попадёт в план и на экран «Сегодня».</p>
       <Button variant="ok" className="py-3" onClick={submit}>Сохранить</Button>
     </Card>
   );
@@ -168,7 +168,7 @@ function ContentCard({ c, stats, pillars, open, onToggle }) {
             <Badge color={published ? "#3D9A5C" : "#B892F2"}>{c.status}</Badge>
             <span style={{ color: fmt?.color }}>{fmt?.label}</span>
             {published && pubDate(c) && <span className="text-mute">{fmtDay(pubDate(c))}</span>}
-            {published && stats && <span className="num text-ink">👁 {fmtViews(totalViews(stats))}</span>}
+            {published && stats && <span className="num text-ink flex items-center gap-1"><Icon name="eye" size={13} />{fmtViews(totalViews(stats))}</span>}
             {!published && c.date && (
               <span className={overdue ? "text-bad" : days <= 1 ? "text-warn" : "text-mute"}>
                 {days <= 1 ? dueLabel(days) : fmtDay(c.date)}
@@ -272,14 +272,11 @@ function Links({ c, stats, platforms }) {
               className="text-accent2 flex-1 min-w-0 truncate"
               placeholder="+ вставить ссылку"
             />
-            {st && <span className="num text-ink flex-shrink-0">👁 {fmtViews(st.views)}{st.likes != null ? ` · ♥ ${fmtViews(st.likes)}` : ""}</span>}
-            {links[pl] && <a href={href(links[pl])} target="_blank" rel="noreferrer" className="text-sub px-1">↗</a>}
+            {st && <span className="num text-ink flex-shrink-0 flex items-center gap-1"><Icon name="eye" size={13} />{fmtViews(st.views)}{st.likes != null && <><Icon name="heart" size={13} className="ml-1.5" />{fmtViews(st.likes)}</>}</span>}
+            <ExtLink to={links[pl]} />
           </div>
         );
       })}
-      {list.includes("YouTube") && !stats?.YouTube && links.YouTube && (
-        <p className="text-[12px] text-mute">Просмотры появятся после ближайшего обновления (раз в день или кнопкой в «Бренд → Автоматика»).</p>
-      )}
     </div>
   );
 }

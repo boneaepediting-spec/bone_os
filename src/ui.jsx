@@ -1,6 +1,7 @@
 /* Общие элементы интерфейса */
 import React, { createContext, useContext, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { Icon, IconTile, SECTIONS } from "./icons";
 
 export const field =
   "w-full rounded-xl bg-field border border-line px-3.5 py-2.5 text-[15px] text-ink placeholder:text-mute outline-none focus:border-accent";
@@ -49,22 +50,63 @@ export function Card({ children, className = "", ...rest }) {
   );
 }
 
+/* Какой раздел открыт — заголовок берёт из него иконку и цвет */
+export const SectionContext = createContext(null);
+
 export function PageHeader({ title, subtitle, action }) {
+  const section = SECTIONS[useContext(SectionContext)];
   return (
-    <div className="flex items-start justify-between gap-3">
-      <div className="min-w-0">
-        <h1 className="text-[28px] md:text-[32px] font-bold tracking-tight text-ink leading-tight">{title}</h1>
-        {subtitle && <p className="text-[14px] text-sub mt-1">{subtitle}</p>}
+    <div className="flex items-center justify-between gap-3">
+      <div className="min-w-0 flex items-center gap-3">
+        {section && <IconTile name={section.icon} tone={section.tone} size={40} />}
+        <div className="min-w-0">
+          <h1 className="text-[26px] md:text-[30px] font-bold tracking-tight text-ink leading-tight">{title}</h1>
+          {subtitle && <p className="text-[13px] text-sub">{subtitle}</p>}
+        </div>
       </div>
       {action}
     </div>
   );
 }
 
-export function SectionTitle({ children, right }) {
+/* Круглая кнопка «добавить»; когда форма открыта — крестик */
+export function AddButton({ open, onClick, label = "Добавить" }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-label={open ? "Закрыть" : label}
+      title={open ? "Закрыть" : label}
+      className={`w-11 h-11 rounded-full flex items-center justify-center flex-shrink-0 ${open ? "bg-white/[0.08] text-sub" : "bg-accent text-white"}`}
+    >
+      <Icon name={open ? "x" : "plus"} size={22} stroke={2} />
+    </button>
+  );
+}
+
+/* Небольшая кнопка-иконка */
+export function IconButton({ icon, label, onClick, tone, className = "" }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-label={label}
+      title={label}
+      className={`w-9 h-9 rounded-xl flex items-center justify-center flex-shrink-0 bg-white/[0.06] ${tone ? "" : "text-sub"} ${className}`}
+      style={tone ? { color: tone, background: `${tone}1F` } : undefined}
+    >
+      <Icon name={icon} size={18} />
+    </button>
+  );
+}
+
+export function SectionTitle({ children, right, icon }) {
   return (
     <div className="flex items-center justify-between gap-2 mt-2">
-      <h2 className="text-[15px] font-semibold text-ink">{children}</h2>
+      <h2 className="text-[15px] font-semibold text-ink flex items-center gap-2">
+        {icon && <Icon name={icon} size={16} className="text-mute" />}
+        {children}
+      </h2>
       {right}
     </div>
   );
@@ -136,10 +178,10 @@ export function Progress({ value, max, color = "#9146FF", height = 6 }) {
   );
 }
 
-export function Empty({ icon = "◦", title, hint }) {
+export function Empty({ icon = "sparkle", title, hint }) {
   return (
     <div className="flex flex-col items-center text-center py-10 px-4">
-      <div className="text-3xl mb-2 opacity-40">{icon}</div>
+      <div className="mb-3 opacity-40 text-sub"><Icon name={icon} size={34} stroke={1.4} /></div>
       <div className="text-[14px] text-sub font-medium">{title}</div>
       {hint && <div className="text-[13px] text-mute mt-1 max-w-[280px] leading-relaxed">{hint}</div>}
     </div>
@@ -152,6 +194,16 @@ export function Label({ children }) {
 
 /* Открывает внешнюю ссылку, даже если её записали без https:// */
 export const href = (link) => (/^https?:\/\//i.test(link) ? link : `https://${link}`);
+
+/* Открыть внешнюю ссылку — иконкой, без текста */
+export function ExtLink({ to }) {
+  if (!to) return null;
+  return (
+    <a href={href(to)} target="_blank" rel="noreferrer" aria-label="Открыть ссылку" title="Открыть" className="text-sub p-1 flex-shrink-0">
+      <Icon name="link" size={16} />
+    </a>
+  );
+}
 
 /* ---------- Поля с локальным черновиком ----------
    Пишем в хранилище не на каждую букву, а с паузой — иначе ввод тормозит. */
@@ -345,7 +397,7 @@ export function DeleteButton({ onDelete, what = "запись" }) {
       }}
       className="flex-shrink-0 w-8 h-8 rounded-lg flex items-center justify-center text-mute hover:text-bad"
     >
-      ✕
+      <Icon name="trash" size={17} />
     </button>
   );
 }
