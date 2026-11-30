@@ -94,4 +94,5 @@ export const SECTIONS = {
   telegram: { icon: "send", tone: "#3CC6B0" },
   library: { icon: "book", tone: "#F2A541" },
   brand: { icon: "brand", tone: "#B07FD9" },
+  settings: { icon: "settings", tone: "#8B91A0" },
 };

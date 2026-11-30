@@ -9,6 +9,7 @@ import Money from "./screens/Money";
 import Telegram from "./screens/Telegram";
 import Library from "./screens/Library";
 import Brand from "./screens/Brand";
+import Settings from "./screens/Settings";
 import { AuthGate } from "./screens/Login";
 import { Icon, IconTile, SECTIONS } from "./icons";
 
@@ -20,6 +21,7 @@ const TABS = [
   { id: "telegram", label: "Telegram", Screen: Telegram },
   { id: "library", label: "Библиотека", Screen: Library },
   { id: "brand", label: "Бренд", Screen: Brand, wide: true },
+  { id: "settings", label: "Настройки", Screen: Settings, wide: true, corner: true },
 ].map((t) => ({ ...t, ...SECTIONS[t.id] }));
 
 const tabFromHash = () => {
@@ -131,7 +133,7 @@ function Shell() {
           <span className="lg:hidden"><BoneIcon size={24} /></span>
           <span className="hidden lg:block"><BoneLogo height={22} /></span>
           <nav className="flex items-center gap-1 flex-1 min-w-0 overflow-x-auto no-scrollbar">
-            {TABS.map((t, i) => (
+            {TABS.filter((t) => !t.corner).map((t, i) => (
               <React.Fragment key={t.id}>
                 {i === 4 && <span className="w-px h-6 bg-line mx-2 flex-shrink-0" />}
                 <button
@@ -148,6 +150,18 @@ function Shell() {
             ))}
           </nav>
           <SyncStatus compact />
+          {TABS.filter((t) => t.corner).map((t) => (
+            <button
+              key={t.id}
+              onClick={() => go(t.id)}
+              title={t.label}
+              aria-label={t.label}
+              className="rounded-xl p-1"
+              style={tab === t.id ? { background: `${t.tone}22` } : undefined}
+            >
+              <IconTile name={t.icon} tone={t.tone} size={30} />
+            </button>
+          ))}
         </div>
       </header>
 
